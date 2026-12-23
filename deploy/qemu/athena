@@ -1,0 +1,349 @@
+#!/bin/sh
+# athena -- QEMU/KVM helper for droid-foundry Athena OS VMs
+# Image directory: the directory containing this script, or ATHENA_DIR if set
+# (e.g. ATHENA_DIR=$HOME/foundry-images deploy/qemu/athena --vm ig-11 run).
+# Default VM: athena (athena.qcow2). Named VMs: --vm <name> or ATHENA_VM=<name>
+# Examples:
+#   ./athena run
+#   ./athena --vm ig-11 run
+#   ATHENA_VM=ig-11 ATHENA_DATA_DISK=$HOME/foundry-images/engagements/eng.qcow2 ./athena run
+#   ATHENA_DATA_DISK=$HOME/foundry-images/engagements/ig-11-proj1.qcow2 ./athena --vm ig-11 run   (data disk -> /dev/vdb)
+#   ./athena --vm hk-99-test run   (disposable pentest test clone)
+set -eu
+if [ -n "${ATHENA_DIR:-}" ]; then
+  cd "$ATHENA_DIR" || exit 1
+else
+  cd "$(dirname "$0")" || exit 1
+fi
+DIR=$(pwd)
+
+VM_NAME="${ATHENA_VM:-athena}"
+if [ "${1:-}" = "--vm" ] && [ -n "${2:-}" ]; then
+  VM_NAME="$2"
+  shift 2
+fi
+
+ISO="$DIR/athenaos-live-x86_64.iso"
+if [ "$VM_NAME" = "athena" ]; then
+  DISK="$DIR/athena.qcow2"
+  VARS_DST="$DIR/OVMF_VARS.fd"
+  PIDFILE="$DIR/athena.pid"
+  LOG="$DIR/athena-qemu.log"
+else
+  DISK="$DIR/${VM_NAME}.qcow2"
+  VARS_DST="$DIR/${VM_NAME}.OVMF_VARS.fd"
+  PIDFILE="$DIR/${VM_NAME}.pid"
+  LOG="$DIR/${VM_NAME}-qemu.log"
+fi
+
+# Per-VM defaults (non-colliding SSH/SPICE ports; fixed MAC for ig-11)
+case "$VM_NAME" in
+  athena)         DEF_SSH=2222; DEF_SPICE=5930; DEF_MAC="" ;;
+  hk-00-template) DEF_SSH=2223; DEF_SPICE=5931; DEF_MAC="" ;;
+  ig-00-template) DEF_SSH=2224; DEF_SPICE=5932; DEF_MAC="" ;;
+  ig-11)          DEF_SSH=2225; DEF_SPICE=5933; DEF_MAC="52:54:00:11:11:11" ;;
+  ct-00-golden)   DEF_SSH=2229; DEF_SPICE=5939; DEF_MAC="" ;;
+  hk-99-test)     DEF_SSH=2226; DEF_SPICE=5934; DEF_MAC="" ;;
+  *)              DEF_SSH=2226; DEF_SPICE=5934; DEF_MAC="" ;;
+esac
+
+# Defaults sized for Athena Nix (recommended 50G+/8G/2+); 64G leaves room for tools
+DISK_SIZE="${ATHENA_DISK_SIZE:-64G}"
+RAM="${ATHENA_RAM:-8G}"
+CPUS="${ATHENA_CPUS:-4}"
+SSH_HOST_PORT="${ATHENA_SSH_PORT:-$DEF_SSH}"
+SPICE_PORT="${ATHENA_SPICE_PORT:-$DEF_SPICE}"
+MAC_ADDR="${ATHENA_MAC:-$DEF_MAC}"
+DATA_DISK="${ATHENA_DATA_DISK:-}"
+HEADLESS="${ATHENA_HEADLESS:-0}"
+
+find_bin() {
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 && { command -v "$c"; return 0; }
+  done
+  # Guix profile fallbacks
+  for p in "$HOME/.guix-profile/bin" /run/current-system/profile/bin; do
+    for c in "$@"; do
+      [ -x "$p/$c" ] && { echo "$p/$c"; return 0; }
+    done
+  done
+  return 1
+}
+
+QEMU_IMG=$(find_bin qemu-img) || QEMU_IMG=
+QEMU=$(find_bin qemu-system-x86_64) || QEMU=
+
+find_ovmf() {
+  # Guix: guix install ovmf-x86-64  ->  share/firmware/ovmf_{code,vars}_x64.bin
+  for d in \
+    "$HOME/.guix-profile/share/firmware" \
+    "$HOME/.guix-profile/share/qemu" \
+    /run/current-system/profile/share/firmware \
+    /run/current-system/profile/share/qemu \
+    /usr/share/OVMF \
+    /usr/share/edk2/ovmf \
+    /usr/share/qemu
+  do
+    [ -d "$d" ] || continue
+    # shellcheck disable=SC2012  # firmware filenames are fixed names
+    code=$(ls "$d"/ovmf_code_x64.bin "$d"/OVMF_CODE.fd "$d"/OVMF_CODE.secboot.fd "$d"/edk2-x86_64-code.fd 2>/dev/null | head -1)
+    # shellcheck disable=SC2012  # firmware filenames are fixed names
+    vars=$(ls "$d"/ovmf_vars_x64.bin "$d"/OVMF_VARS.fd "$d"/edk2-x86_64-vars.fd 2>/dev/null | head -1)
+    if [ -z "$code" ]; then
+      code=$(find "$d" -type f \( -name 'ovmf_code_x64.bin' -o -name 'OVMF_CODE.fd' -o -name 'edk2-x86_64-code.fd' \) 2>/dev/null | head -1)
+      vars=$(find "$d" -type f \( -name 'ovmf_vars_x64.bin' -o -name 'OVMF_VARS.fd' -o -name 'edk2-x86_64-vars.fd' \) 2>/dev/null | head -1)
+    fi
+    if [ -n "$code" ]; then
+      echo "$code${vars:+|$vars}"
+      return 0
+    fi
+    # shellcheck disable=SC2012  # firmware filenames are fixed names
+    single=$(ls "$d"/ovmf_x64.bin "$d"/OVMF.fd 2>/dev/null | head -1)
+    if [ -n "$single" ]; then
+      echo "$single|"
+      return 0
+    fi
+  done
+  code=$(find /gnu/store -type f \( -name 'ovmf_code_x64.bin' -o -name 'OVMF_CODE.fd' \) 2>/dev/null | head -1)
+  vars=$(find /gnu/store -type f \( -name 'ovmf_vars_x64.bin' -o -name 'OVMF_VARS.fd' \) 2>/dev/null | head -1)
+  [ -n "$code" ] && { echo "$code${vars:+|$vars}"; return 0; }
+  return 1
+}
+
+need_qemu() {
+  if [ -z "$QEMU" ] || [ -z "$QEMU_IMG" ]; then
+    echo "qemu-system-x86_64 / qemu-img not found." >&2
+    echo "Install with:  guix install qemu" >&2
+    echo "Then open a new terminal (or: hash -r) and re-run." >&2
+    exit 1
+  fi
+}
+
+ensure_vars() {
+  # Persistent EFI vars next to the disk so boot order survives reboots
+  ovmf=$(find_ovmf) || { echo "OVMF firmware not found. guix install ovmf-x86-64" >&2; exit 1; }
+  OVMF_CODE=${ovmf%%|*}
+  vars_tmpl=${ovmf#*|}
+  if [ ! -f "$VARS_DST" ]; then
+    if [ -n "$vars_tmpl" ] && [ "$vars_tmpl" != "$OVMF_CODE" ] && [ -f "$vars_tmpl" ]; then
+      cp "$vars_tmpl" "$VARS_DST"
+      chmod u+w "$VARS_DST"
+    else
+      dd if=/dev/zero of="$VARS_DST" bs=1 count=0 seek=540672 2>/dev/null || \
+        truncate -s 540672 "$VARS_DST"
+      chmod u+w "$VARS_DST"
+    fi
+    echo "Created $VARS_DST"
+  fi
+  # Guix store copies are 444; QEMU needs write on pflash VARS
+  chmod u+w "$VARS_DST" 2>/dev/null || true
+  OVMF_VARS="$VARS_DST"
+}
+
+is_running() {
+  [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+cmd_create() {
+  need_qemu
+  if [ -f "$DISK" ]; then
+    echo "Already exists: $DISK"
+    "$QEMU_IMG" info "$DISK"
+    exit 0
+  fi
+  "$QEMU_IMG" create -f qcow2 "$DISK" "$DISK_SIZE"
+  echo "Created $DISK ($DISK_SIZE)"
+  ensure_vars
+}
+
+cmd_install() {
+  need_qemu
+  [ -f "$ISO" ] || { echo "Missing ISO: $ISO" >&2; exit 1; }
+  [ -f "$DISK" ] || cmd_create
+  ensure_vars
+  if is_running; then
+    echo "VM $VM_NAME already running (pid $(cat "$PIDFILE")). Stop first: ./athena --vm $VM_NAME stop" >&2
+    exit 1
+  fi
+  NET_DEV="virtio-net-pci,netdev=net0${MAC_ADDR:+,mac=$MAC_ADDR}"
+  echo "Booting installer for $VM_NAME (ISO + disk). GTK window should open."
+  echo "In the live environment:  sudo dory"
+  echo "Pick base: Athena Nix. When done, shut down from the guest, then: ./athena --vm $VM_NAME run"
+  "$QEMU" \
+    -name "${VM_NAME}-install" \
+    -machine q35,accel=kvm,usb=off \
+    -cpu host \
+    -smp "$CPUS" \
+    -m "$RAM" \
+    -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+    -drive if=pflash,format=raw,file="$OVMF_VARS" \
+    -drive if=virtio,format=qcow2,file="$DISK",cache=writeback \
+    -cdrom "$ISO" \
+    -boot order=d \
+    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_HOST_PORT}-:22" \
+    -device "$NET_DEV" \
+    -device virtio-vga \
+    -display gtk \
+    -device qemu-xhci \
+    -device usb-tablet
+}
+
+cmd_run() {
+  need_qemu
+  if [ "$VM_NAME" = "ct-00-golden" ] && [ "${ATHENA_ALLOW_GOLDEN:-0}" != "1" ]; then
+    echo "Refusing to boot ct-00-golden directly (preserve golden image). Set ATHENA_ALLOW_GOLDEN=1 to override." >&2
+    exit 1
+  fi
+  [ -f "$DISK" ] || { echo "No disk: $DISK" >&2; exit 1; }
+  ensure_vars
+  if is_running; then
+    echo "Already running: $VM_NAME (pid $(cat "$PIDFILE"))"
+    exit 0
+  fi
+
+  NET_DEV="virtio-net-pci,netdev=net0${MAC_ADDR:+,mac=$MAC_ADDR}"
+  DATA_DRIVE_ARGS=""
+  if [ -n "$DATA_DISK" ]; then
+    [ -f "$DATA_DISK" ] || { echo "Missing ATHENA_DATA_DISK: $DATA_DISK" >&2; exit 1; }
+    case "$DATA_DISK" in
+      *.raw|*.img) DATA_FMT="raw" ;;
+      *)           DATA_FMT="qcow2" ;;
+    esac
+    DATA_DRIVE_ARGS="if=virtio,format=${DATA_FMT},file=${DATA_DISK},cache=writeback"
+  fi
+
+  echo "Starting $VM_NAME (disk: $DISK). SSH: ssh -i ~/.ssh/id_ed25519_athena -p $SSH_HOST_PORT opr@127.0.0.1"
+  [ -n "$MAC_ADDR" ] && echo "Fixed MAC: $MAC_ADDR"
+  [ -n "$DATA_DISK" ] && echo "Data disk (/dev/vdb): $DATA_DISK"
+
+  set -- \
+    -name "$VM_NAME" \
+    -machine q35,accel=kvm,usb=off \
+    -cpu host \
+    -smp "$CPUS" \
+    -m "$RAM" \
+    -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+    -drive if=pflash,format=raw,file="$OVMF_VARS" \
+    -drive if=virtio,format=qcow2,file="$DISK",cache=writeback
+  if [ -n "$DATA_DRIVE_ARGS" ]; then
+    set -- "$@" -drive "$DATA_DRIVE_ARGS"
+  fi
+  set -- "$@" \
+    -boot order=c \
+    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:${SSH_HOST_PORT}-:22" \
+    -device "$NET_DEV" \
+    -device virtio-vga \
+    -display none \
+    -spice "port=${SPICE_PORT},addr=127.0.0.1,disable-ticketing=on" \
+    -device virtio-serial-pci \
+    -chardev spicevmc,id=vdagent,name=vdagent \
+    -device virtserialport,chardev=vdagent,name=com.redhat.spice.0 \
+    -device qemu-xhci \
+    -device usb-tablet \
+    -daemonize \
+    -pidfile "$PIDFILE" \
+    -D "$LOG"
+
+  "$QEMU" "$@"
+  echo "pid $(cat "$PIDFILE")"
+  echo "Display: remote-viewer spice://127.0.0.1:${SPICE_PORT}"
+  if [ "$HEADLESS" != "1" ]; then
+    if command -v remote-viewer >/dev/null 2>&1; then
+      setsid remote-viewer --title "$VM_NAME" "spice://127.0.0.1:${SPICE_PORT}" >/dev/null 2>&1 &
+    else
+      echo "remote-viewer not found: guix install virt-viewer" >&2
+    fi
+  fi
+}
+
+cmd_stop() {
+  if ! is_running; then
+    echo "Not running: $VM_NAME"
+    rm -f "$PIDFILE"
+    exit 0
+  fi
+  pid=$(cat "$PIDFILE")
+  echo "Sending ACPI powerdown to $VM_NAME (pid $pid) ..."
+  kill -TERM "$pid" 2>/dev/null || true
+  i=0
+  while [ $i -lt 30 ] && kill -0 "$pid" 2>/dev/null; do
+    sleep 1; i=$((i+1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "Still up; killing hard."
+    kill -KILL "$pid" 2>/dev/null || true
+  fi
+  rm -f "$PIDFILE"
+  echo "Stopped: $VM_NAME"
+}
+
+cmd_status() {
+  echo "VM=$VM_NAME"
+  echo "DIR=$DIR"
+  echo "ISO=$([ -f "$ISO" ] && stat -c '%s bytes' "$ISO" || echo missing)"
+  echo "DISK=$([ -f "$DISK" ] && "$QEMU_IMG" info "$DISK" 2>/dev/null | head -5 || echo missing)"
+  echo "VARS=$VARS_DST ($([ -f "$VARS_DST" ] && echo present || echo missing))"
+  echo "PORTS=ssh:${SSH_HOST_PORT} spice:${SPICE_PORT}${MAC_ADDR:+ mac:$MAC_ADDR}"
+  if is_running; then
+    echo "STATE=running pid=$(cat "$PIDFILE")"
+  else
+    echo "STATE=stopped"
+  fi
+  echo "QEMU=${QEMU:-missing}"
+  echo "QEMU_IMG=${QEMU_IMG:-missing}"
+}
+
+cmd_list() {
+  for f in "$DIR"/*.qcow2; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f" .qcow2)
+    sz=$(du -h "$f" | awk '{print $1}')
+    pf="$DIR/${name}.pid"
+    if [ -f "$pf" ] && kill -0 "$(cat "$pf")" 2>/dev/null; then
+      st="running (pid $(cat "$pf"))"
+    else
+      st="stopped"
+    fi
+    printf "%-18s %6s  %s\n" "$name" "$sz" "$st"
+  done
+}
+
+cmd_verify_iso() {
+  [ -f "$ISO" ] || { echo "missing $ISO" >&2; exit 1; }
+  [ -f "$ISO.sha256" ] || { echo "missing $ISO.sha256" >&2; exit 1; }
+  echo "Verifying SHA-256 ..."
+  if command -v sha256sum >/dev/null; then
+    (cd "$DIR" && sha256sum -c athenaos-live-x86_64.iso.sha256)
+  elif command -v openssl >/dev/null; then
+    got=$(openssl dgst -sha256 "$ISO" | awk '{print $NF}')
+    exp=$(awk '{print $1}' "$ISO.sha256")
+    echo "got=$got"
+    echo "exp=$exp"
+    if [ "$got" = "$exp" ]; then echo OK; else echo FAIL; exit 1; fi
+  else
+    echo "No sha256sum/openssl; install coreutils or openssl." >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  create)  cmd_create ;;
+  install) cmd_install ;;
+  run|start) cmd_run ;;
+  stop)    cmd_stop ;;
+  status)  cmd_status ;;
+  list)    cmd_list ;;
+  verify)  cmd_verify_iso ;;
+  *)
+    echo "usage: athena [--vm <name>] create | install | run | stop | status | list | verify"
+    echo "  create   make empty ${DISK_SIZE} qcow2 (+ EFI vars)"
+    echo "  install  boot ISO+disk for Dory installer (foreground GTK)"
+    echo "  run      boot installed disk (background SPICE)"
+    echo "  stop     power down"
+    echo "  status   show paths / running state"
+    echo "  list     list all *.qcow2 images and running state"
+    echo "  verify   sha256 the ISO"
+    echo "env: ATHENA_VM ATHENA_DISK_SIZE ATHENA_RAM ATHENA_CPUS ATHENA_SSH_PORT ATHENA_SPICE_PORT ATHENA_MAC ATHENA_DATA_DISK ATHENA_HEADLESS"
+    exit 1
+    ;;
+esac

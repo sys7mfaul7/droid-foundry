@@ -1,0 +1,67 @@
+# droid-foundry LLM gateway (example configuration, LiteLLM-compatible)
+# Copy to gateway.yaml on the gateway host. Never commit real keys.
+# Runners and the control plane address *capability aliases*, never backend hosts,
+# so the model tier can move between local llama.cpp, vLLM, or remote endpoints
+# without touching any VM image.
+
+model_list:
+  # Fast, tool-calling model for role runner bots (hk, ig, id, fx, kx, tk workers)
+  - model_name: runner-fast
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+
+  # Stronger reasoning model for the tasker (planning, decomposition, dispatch)
+  - model_name: tasker-reasoning
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8081/v1
+      api_key: os.environ/FOUNDRY_BACKEND_TASKER_KEY
+
+  # Model used by the QA / reporting stage to check evidence and draft deliverables
+  - model_name: qa-report
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8081/v1
+      api_key: os.environ/FOUNDRY_BACKEND_QA_KEY
+
+  # --- Alternative backends (examples) ---
+  # vLLM:
+  # - model_name: runner-fast
+  #   litellm_params:
+  #     model: openai/<hf-model-name>
+  #     api_base: http://<vllm-host>:8000/v1
+  #     api_key: os.environ/FOUNDRY_BACKEND_VLLM_KEY
+  #
+  # Remote / cloud OpenAI-compatible endpoint (only if engagement policy allows):
+  # - model_name: tasker-reasoning
+  #   litellm_params:
+  #     model: <provider>/<model>
+  #     api_base: https://<provider-endpoint>/v1
+  #     api_key: os.environ/FOUNDRY_BACKEND_REMOTE_KEY
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 600
+
+general_settings:
+  # Gateway master key; per-role virtual keys are minted from it.
+  master_key: os.environ/FOUNDRY_GATEWAY_MASTER_KEY
+  # Optional: persist virtual keys and usage in the gateway's own database.
+  # database_url: os.environ/FOUNDRY_GATEWAY_DB_URL
+
+# Per-role virtual keys (create with the gateway admin API; placeholders only).
+# Each key is limited to the aliases its role needs and is logged per request.
+role_keys:
+  hk:    { key: "<FOUNDRY_KEY_HK>",    models: [runner-fast] }
+  ig:    { key: "<FOUNDRY_KEY_IG>",    models: [runner-fast] }
+  ig-11: { key: "<FOUNDRY_KEY_IG11>",  models: [runner-fast] }
+  id:    { key: "<FOUNDRY_KEY_ID>",    models: [runner-fast] }
+  fx:    { key: "<FOUNDRY_KEY_FX>",    models: [runner-fast] }
+  kx:    { key: "<FOUNDRY_KEY_KX>",    models: [runner-fast] }
+  tasker: { key: "<FOUNDRY_KEY_TASKER>", models: [tasker-reasoning, runner-fast] }
+  qa:     { key: "<FOUNDRY_KEY_QA>",     models: [qa-report] }
+
+router_settings:
+  routing_strategy: least-busy

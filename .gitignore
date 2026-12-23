@@ -1,0 +1,23 @@
+# VM images and firmware
+*.qcow2
+*.raw
+*.img
+*.fd
+*.iso
+
+# Runtime environment and secrets
+*.env
+!*.example.env
+*.key
+*.pem
+secrets/
+
+# Engagement data (never commit)
+engagements/
+runs/
+collected/
+
+# Tooling
+.direnv/
+result
+*.bak-*

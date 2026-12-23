@@ -1,0 +1,72 @@
+# droid-foundry naming configuration (example)
+# Copy to config/naming.yaml (git-ignored if it contains site specifics) and adjust.
+# The default theme keeps the Star Wars droid naming. To use another scheme,
+# change "theme" and the "prefix" values; templates below use {prefix}, {nn}, {nnn}, {label}.
+
+theme: droid
+
+templates:
+  golden: "{prefix}-{nn}"              # e.g. ct-00
+  role_template: "{prefix}-{nn}-template"  # e.g. hk-00-template
+  instance: "{prefix}-{nn}"            # e.g. hk-01
+  worker: "{prefix}-{nnn}"             # e.g. tk-001
+  engagement_disk: "eng-{engagement}-{instance}"  # e.g. eng-e001-ig-11
+
+golden:
+  prefix: ct
+  number: "00"
+  description: Golden base template (Athena Nix). Never booted for work; clone from it.
+
+roles:
+  hk:
+    prefix: hk
+    digits: 2
+    description: Pentest and red team
+    plane: execution
+    template: hk-00-template
+  ig:
+    prefix: ig
+    digits: 2
+    description: Exploitation and web apps
+    plane: execution
+    template: ig-00-template
+  ig-11:
+    prefix: ig
+    number: "11"
+    description: Persistent Burp Suite Pro web-exploitation VM (fixed identity, swaps engagement disks)
+    plane: execution
+    persistent: true
+    fixed_mac: "52:54:00:11:11:11"
+  id:
+    prefix: id
+    digits: 2
+    description: OSINT and recon
+    plane: execution
+  fx:
+    prefix: fx
+    digits: 2
+    description: DFIR and forensics
+    plane: execution
+  r5:
+    prefix: r5
+    digits: 2
+    description: Malware detonation and reverse engineering (air-gapped)
+    plane: execution
+    network: none
+  kx:
+    prefix: kx
+    digits: 2
+    description: Blue team and SOC
+    plane: execution
+  tk:
+    prefix: tk
+    digits: 3
+    description: Interchangeable concurrency workers (tasker / control-plane pool)
+    plane: control
+
+control_plane:
+  tasker: tasker-01
+  qa_reporting: qa-01
+
+# Disposable test clones use the role prefix with 9x numbers, e.g. hk-99-test.
+disposable_test_range: "90-99"

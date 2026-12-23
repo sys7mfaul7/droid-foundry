@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# foundry-ctl - CLI-first control plane stub for droid-foundry.
+#
+#   foundry-ctl status
+#   foundry-ctl dispatch <runner> <task...|->      (runner = name from inventory, or [user@]host[:port])
+#   foundry-ctl collect  <runner> [run-id|all]     (default: all)
+#
+# Environment:
+#   FOUNDRY_INVENTORY    runner inventory (default: orchestrator/runners.conf, else runners.example.conf)
+#   FOUNDRY_ENGAGEMENT   engagement id used for the local collection folder (default: default)
+#   FOUNDRY_COLLECT_DIR  local collection root (default: ./engagements)
+#   FOUNDRY_SSH_KEY      optional SSH identity file
+#   FOUNDRY_REMOTE_RUNS  override the remote runs directory (default: detected on the runner)
+#   FOUNDRY_SSH_OPTS     extra ssh options (word-split)
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+INVENTORY="${FOUNDRY_INVENTORY:-}"
+if [ -z "$INVENTORY" ]; then
+  if [ -f "$HERE/runners.conf" ]; then INVENTORY="$HERE/runners.conf"; else INVENTORY="$HERE/runners.example.conf"; fi
+fi
+ENGAGEMENT="${FOUNDRY_ENGAGEMENT:-default}"
+COLLECT_DIR="${FOUNDRY_COLLECT_DIR:-$PWD/engagements}"
+
+SSH_BASE=(-o BatchMode=yes -o ConnectTimeout=10)
+[ -n "${FOUNDRY_SSH_KEY:-}" ] && SSH_BASE+=(-i "$FOUNDRY_SSH_KEY")
+if [ -n "${FOUNDRY_SSH_OPTS:-}" ]; then
+  # shellcheck disable=SC2206
+  SSH_BASE+=(${FOUNDRY_SSH_OPTS})
+fi
+
+usage() {
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-1}"
+}
+
+die() { echo "foundry-ctl: $*" >&2; exit 1; }
+
+valid_id() { case "$1" in ""|*[!a-zA-Z0-9._-]*) return 1 ;; *) return 0 ;; esac; }
+
+# Resolve a runner name to "target port". Inventory format (whitespace separated):
+#   name  [user@]host  ssh_port  role  [notes...]
+resolve() {
+  # Inventory names win; otherwise the argument is treated as a direct SSH target.
+  local name="$1" n t p
+  if [ -f "$INVENTORY" ]; then
+    while read -r n t p _; do
+      case "$n" in ""|\#*) continue ;; esac
+      if [ "$n" = "$name" ]; then echo "$t ${p:-22}"; return 0; fi
+    done < "$INVENTORY"
+  fi
+  # Direct target: host, user@host, host:port, user@host:port
+  local host="${name%%:*}" port=22
+  case "$name" in *:*) port="${name##*:}" ;; esac
+  case "$host" in *@*) ;; *) host="opr@$host" ;; esac
+  echo "$host $port"
+}
+
+rssh() {
+  local target="$1" port="$2"; shift 2
+  ssh "${SSH_BASE[@]}" -p "$port" "$target" "$@"
+}
+
+cmd_status() {
+  [ -f "$INVENTORY" ] || die "no inventory found ($INVENTORY)"
+  echo "inventory: $INVENTORY"
+  printf '%-16s %-28s %-8s %-10s %s\n' NAME TARGET PORT ROLE STATE
+  local n t p role state
+  while read -r n t p role _; do
+    case "$n" in ""|\#*) continue ;; esac
+    p="${p:-22}"
+    # shellcheck disable=SC2016  # remote command intentionally expands on the runner
+    if state="$(rssh "$t" "$p" 'printf "%s mode=%s runs=%s" "$(hostname)" "$(runner-mode 2>/dev/null || echo n/a)" "$(mountpoint -q /mnt/engagement 2>/dev/null && echo /mnt/engagement/runs || echo /var/lib/athena-runner/runs)"' 2>/dev/null)"; then
+      :
+    else
+      state="unreachable"
+    fi
+    printf '%-16s %-28s %-8s %-10s %s\n' "$n" "$t" "$p" "${role:--}" "$state"
+  done < "$INVENTORY"
+}
+
+cmd_dispatch() {
+  [ $# -ge 2 ] || usage
+  local runner="$1"; shift
+  local tp target port task
+  tp="$(resolve "$runner")" || die "unknown runner: $runner"
+  target="${tp%% *}"; port="${tp##* }"
+  if [ "$1" = "-" ]; then task="$(cat)"; else task="$*"; fi
+  [ -n "$task" ] || die "empty task"
+  echo "dispatch -> $runner ($target:$port)" >&2
+  # Task text is passed on stdin so it is never interpolated into the remote shell command.
+  printf '%s\n' "$task" | rssh "$target" "$port" 'runner-exec -'
+}
+
+cmd_collect() {
+  [ $# -ge 1 ] || usage
+  local runner="$1" run="${2:-all}"
+  valid_id "$runner" || die "runner name must be a simple identifier"
+  valid_id "$ENGAGEMENT" || die "FOUNDRY_ENGAGEMENT must be a simple identifier"
+  local tp target port dest remote_runs
+  tp="$(resolve "$runner")" || die "unknown runner: $runner"
+  target="${tp%% *}"; port="${tp##* }"
+  if [ -n "${FOUNDRY_REMOTE_RUNS:-}" ]; then
+    remote_runs="$FOUNDRY_REMOTE_RUNS"
+  else
+    remote_runs="$(rssh "$target" "$port" 'if mountpoint -q /mnt/engagement 2>/dev/null; then echo /mnt/engagement/runs; else echo /var/lib/athena-runner/runs; fi')"
+  fi
+  case "$remote_runs" in /*) ;; *) die "unexpected remote runs path: $remote_runs" ;; esac
+  case "$remote_runs" in *[!a-zA-Z0-9/._-]*) die "unexpected characters in remote runs path" ;; esac
+  dest="$COLLECT_DIR/$ENGAGEMENT/$runner"
+  mkdir -p "$dest"
+  if [ "$run" = all ]; then
+    rssh "$target" "$port" "tar -C '$remote_runs' -cf - ." | tar -C "$dest" -xf -
+  else
+    valid_id "$run" || die "run id must be a simple identifier"
+    rssh "$target" "$port" "tar -C '$remote_runs' -cf - '$run'" | tar -C "$dest" -xf -
+  fi
+  echo "collected $run from $runner ($remote_runs) -> $dest"
+}
+
+case "${1:-}" in
+  status) shift; cmd_status "$@" ;;
+  dispatch) shift; cmd_dispatch "$@" ;;
+  collect) shift; cmd_collect "$@" ;;
+  -h|--help|help) usage 0 ;;
+  *) usage ;;
+esac
