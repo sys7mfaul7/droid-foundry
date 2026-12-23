@@ -41,7 +41,7 @@ case "$VM_NAME" in
   athena)         DEF_SSH=2222; DEF_SPICE=5930; DEF_MAC="" ;;
   hk-00-template) DEF_SSH=2223; DEF_SPICE=5931; DEF_MAC="" ;;
   ig-00-template) DEF_SSH=2224; DEF_SPICE=5932; DEF_MAC="" ;;
-  ig-11)          DEF_SSH=2225; DEF_SPICE=5933; DEF_MAC="52:54:00:11:11:11" ;;
+  ig-11)          DEF_SSH=2225; DEF_SPICE=5933; DEF_MAC="52:54:00:11:11:11"; DEF_RAM=16G; DEF_CPUS=8 ;;
   ct-00-golden)   DEF_SSH=2229; DEF_SPICE=5939; DEF_MAC="" ;;
   hk-99-test)     DEF_SSH=2226; DEF_SPICE=5934; DEF_MAC="" ;;
   *)              DEF_SSH=2226; DEF_SPICE=5934; DEF_MAC="" ;;
@@ -49,8 +49,8 @@ esac
 
 # Defaults sized for Athena Nix (recommended 50G+/8G/2+); 64G leaves room for tools
 DISK_SIZE="${ATHENA_DISK_SIZE:-64G}"
-RAM="${ATHENA_RAM:-8G}"
-CPUS="${ATHENA_CPUS:-4}"
+RAM="${ATHENA_RAM:-${DEF_RAM:-8G}}"
+CPUS="${ATHENA_CPUS:-${DEF_CPUS:-4}}"
 SSH_HOST_PORT="${ATHENA_SSH_PORT:-$DEF_SSH}"
 SPICE_PORT="${ATHENA_SPICE_PORT:-$DEF_SPICE}"
 MAC_ADDR="${ATHENA_MAC:-$DEF_MAC}"
