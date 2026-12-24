@@ -61,14 +61,20 @@ Naming is configurable in `config/naming.example.yaml`; the default keeps the dr
 | Name | Role |
 |------|------|
 | `ct-00` | Golden base template (clone source, never used for work) |
-| `hk-##` | Pentest and red team |
-| `ig-##` | Exploitation and web apps |
+| `hk-##` | Pentest and red team; blackbox penetration testing |
+| `ig-##` | Exploitation and web apps; exploit development and whitebox code assessments |
 | `ig-11` | Persistent Burp Suite Pro web VM (fixed hostname/MAC/machine-id; swaps engagement disks) |
 | `id-##` | OSINT and recon |
-| `fx-##` | DFIR and forensics |
+| `fx-##` | DFIR and forensics; forensic analysis and incident response |
 | `r5-##` | Malware detonation and reverse engineering (air-gapped) |
-| `kx-##` | Blue team and SOC |
+| `kx-##` | Blue team and SOC; threat hunting |
 | `tk-###` | Interchangeable concurrency workers |
+| `bd-##` | Vulnerability assessment |
+| `tc-##` | Compliance auditing (advisory) |
+| `ra-##` | vCISO (advisory) |
+
+The ten security-service roles, their droid classes, gateway aliases and recommended models
+are listed in [holocron/role-models.md](holocron/role-models.md).
 
 Role templates are named `<prefix>-00-template` (e.g. `hk-00-template`); disposable test
 clones use `9x` numbers (e.g. `hk-99-test`).
@@ -117,3 +123,4 @@ holocron/          dedicated project documentation
 Initial scaffold. Role modules `hk-00`, `ig-00`, `ig-11` and the runner module are carried
 over from the prototype build; `id`, `fx`, `r5`, `kx` and `tk` roles are planned.
 The gateway and orchestrator are design stubs plus a minimal CLI.
+Security-role to model mapping added 2026-12-24 (see `holocron/role-models.md`).

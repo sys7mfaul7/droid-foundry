@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-24 - Security roles and model mapping
+
+- Mapped the ten security-service roles (blackbox penetration testing, whitebox code
+  assessments, reverse engineering, forensic analysis, incident response, vulnerability
+  assessment, threat hunter, exploit development, vCISO, compliance auditing) to droid
+  classes and gateway aliases in `config/naming.example.yaml`.
+- Added droid classes `bd-##` (vulnerability assessment), `tc-##` (compliance auditing) and
+  `ra-##` (vCISO). Existing prefixes are unchanged.
+- Added per-role gateway aliases, role key placeholders, `runner-fast` fallbacks and model
+  tier / per-role model recommendations to `llm-gateway/gateway.example.yaml`.
+- Added [role-models.md](role-models.md) with the full mapping, model tiers, context windows
+  and reasoning hints.
+
 ## 2026-12-23 - Initial scaffold
 
 - Created the standalone private `droid-foundry` repository.

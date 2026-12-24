@@ -18,6 +18,36 @@ personal or companion-bot model routing that may exist on the same hardware, so:
 
 Clients request an alias; the gateway maps it to a backend. See `gateway.example.yaml`.
 
+### Per-role aliases
+
+Each security-service role has its own alias, so its model can be tuned without affecting
+other roles. A role alias that a deployment does not define falls back to `runner-fast`.
+
+| Alias | Droid class | Security role |
+|-------|-------------|---------------|
+| `runner-blackbox` | `hk-##` | Blackbox penetration testing |
+| `runner-whitebox` | `ig-##`, `ig-11` | Whitebox code assessments |
+| `runner-re` | `r5-##` | Reverse engineering (isolated static analysis only) |
+| `runner-forensics` | `fx-##` | Forensic analysis |
+| `runner-ir` | `fx-##` | Incident response |
+| `runner-vulnassess` | `bd-##` | Vulnerability assessment |
+| `runner-hunt` | `kx-##` | Threat hunter |
+| `runner-exploitdev` | `ig-##` | Exploit development |
+| `advisory-vciso` | `ra-##` | vCISO |
+| `advisory-compliance` | `tc-##` | Compliance auditing |
+
+### Model tiers
+
+| Tier | Model |
+|------|-------|
+| Everyday local | `gemma-4-26B-A4B-it-uncensored-heretic` (Gemma 4 26B), while the model host also runs other services |
+| Dedicated local | `DeepSeek-V4.1-Flash-1214` (UD-IQ2_XXS, 65536 ctx), when the model host is dedicated to the foundry |
+| Secondary local fallback | `Dolphin3.0-Mistral-24B`, or `Qwen4-35B-A3B` if added |
+| Optional hosted / future GPU tier | per role, only when engagement policy allows data to leave the lab |
+
+Per-role model recommendations, context windows (32k-64k) and reasoning hints are in
+[../holocron/role-models.md](../holocron/role-models.md).
+
 ## Backends
 
 The gateway config is the only place that knows where models live:

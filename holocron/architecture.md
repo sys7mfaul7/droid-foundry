@@ -19,8 +19,11 @@ segmented networking.
 
 ### Execution plane
 
-- **Role runners**: `hk-##`, `ig-##`, `ig-11`, `id-##`, `fx-##`, `r5-##`, `kx-##`, plus
+- **Role runners**: `hk-##`, `ig-##`, `ig-11`, `id-##`, `fx-##`, `r5-##`, `kx-##`, `bd-##`, plus
   `tk-###` interchangeable workers.
+- **Advisory droids**: `ra-##` (vCISO) and `tc-##` (compliance auditing) work from promoted
+  findings and documents on the advisory plane, not from target networks.
+- Security-service roles, droid classes and model mapping: [role-models.md](role-models.md).
 - Cloned from `ct-00` (golden) through role templates (`hk-00-template`, `ig-00-template`, ...).
 - Stateless on the OS disk; engagement data lives on attached encrypted engagement disks.
 - Each runner has a role prompt and operating rules installed by `nix/runner-llm.nix`
@@ -33,6 +36,9 @@ segmented networking.
 - The foundry's own OpenAI-compatible **LLM gateway** (`llm-gateway/`).
 - Capability aliases `runner-fast`, `tasker-reasoning`, `qa-report` map to backends
   (local llama.cpp, vLLM, or remote/cloud endpoints where policy allows).
+- Per-role aliases (`runner-blackbox`, `runner-whitebox`, `runner-re`, `runner-forensics`,
+  `runner-ir`, `runner-vulnassess`, `runner-hunt`, `runner-exploitdev`, `advisory-vciso`,
+  `advisory-compliance`) fall back to `runner-fast` when not defined.
 - Separate from any personal or companion-bot model infrastructure.
 - Local QEMU guests reach the host via `10.0.2.2`; bridged/cloud guests use
   `/etc/athena-runner/llm.env` to point at the gateway.

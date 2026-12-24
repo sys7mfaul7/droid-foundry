@@ -21,15 +21,17 @@ roles:
   hk:
     prefix: hk
     digits: 2
-    description: Pentest and red team
+    description: Pentest and red team; blackbox penetration testing
     plane: execution
+    security_roles: [blackbox-penetration-testing]
     template: hk-00-template
   ig:
     prefix: ig
     digits: 2
-    description: Exploitation and web apps
+    description: Exploitation and web apps; exploit development and whitebox code assessments
     plane: execution
     template: ig-00-template
+    security_roles: [whitebox-code-assessment, exploit-development]
   ig-11:
     prefix: ig
     number: "11"
@@ -42,27 +44,64 @@ roles:
     digits: 2
     description: OSINT and recon
     plane: execution
+    security_roles: [osint-recon]
   fx:
     prefix: fx
     digits: 2
-    description: DFIR and forensics
+    description: DFIR and forensics; forensic analysis and incident response
     plane: execution
+    security_roles: [forensic-analysis, incident-response]
   r5:
     prefix: r5
     digits: 2
     description: Malware detonation and reverse engineering (air-gapped)
     plane: execution
     network: none
+    security_roles: [reverse-engineering]
   kx:
     prefix: kx
     digits: 2
-    description: Blue team and SOC
+    description: Blue team and SOC; threat hunting
     plane: execution
+    security_roles: [threat-hunter]
   tk:
     prefix: tk
     digits: 3
     description: Interchangeable concurrency workers (tasker / control-plane pool)
     plane: control
+
+  bd:
+    prefix: bd
+    digits: 2
+    description: Vulnerability assessment (scanning, validation, prioritisation)
+    plane: execution
+    security_roles: [vulnerability-assessment]
+  tc:
+    prefix: tc
+    digits: 2
+    description: Compliance auditing (GRC, framework mapping, audit evidence)
+    plane: advisory
+    security_roles: [compliance-auditing]
+  ra:
+    prefix: ra
+    digits: 2
+    description: vCISO (advisory, security strategy, risk and executive reporting)
+    plane: advisory
+    security_roles: [vciso]
+
+# Security-service role -> droid class -> LLM gateway capability alias.
+# Model recommendations per role: holocron/role-models.md
+security_roles:
+  blackbox-penetration-testing: { droid: hk,    gateway_alias: runner-blackbox }
+  whitebox-code-assessment:     { droid: ig,    gateway_alias: runner-whitebox }
+  reverse-engineering:          { droid: r5,    gateway_alias: runner-re }
+  forensic-analysis:            { droid: fx,    gateway_alias: runner-forensics }
+  incident-response:            { droid: fx,    gateway_alias: runner-ir }
+  vulnerability-assessment:     { droid: bd,    gateway_alias: runner-vulnassess }
+  threat-hunter:                { droid: kx,    gateway_alias: runner-hunt }
+  exploit-development:          { droid: ig,    gateway_alias: runner-exploitdev }
+  vciso:                        { droid: ra,    gateway_alias: advisory-vciso }
+  compliance-auditing:          { droid: tc,    gateway_alias: advisory-compliance }
 
 control_plane:
   tasker: tasker-01

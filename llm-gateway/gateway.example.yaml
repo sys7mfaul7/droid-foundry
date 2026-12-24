@@ -13,6 +13,8 @@ model_list:
       api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
 
   # Stronger reasoning model for the tasker (planning, decomposition, dispatch)
+  # Recommended: dedicated local DeepSeek-V4.1-Flash-1214, else everyday local Gemma 4 26B;
+  # hosted Claude Opus 5.5 / Kimi K3.1 Pro only if policy allows. 64k ctx, high reasoning.
   - model_name: tasker-reasoning
     litellm_params:
       model: openai/<served-model-id>
@@ -20,11 +22,121 @@ model_list:
       api_key: os.environ/FOUNDRY_BACKEND_TASKER_KEY
 
   # Model used by the QA / reporting stage to check evidence and draft deliverables
+  # Recommended: dedicated local DeepSeek-V4.1-Flash-1214, else everyday local Gemma 4 26B;
+  # hosted Claude Opus 5.5 / GPT-6 Sol Daybreak only if policy allows. 64k ctx, medium-high reasoning.
   - model_name: qa-report
     litellm_params:
       model: openai/<served-model-id>
       api_base: http://<model-host>:8081/v1
       api_key: os.environ/FOUNDRY_BACKEND_QA_KEY
+
+  # --- Per-role aliases (see holocron/role-models.md) ---
+  # Each security role has its own alias so its model can be tuned independently.
+  # Point every alias at the tier in use:
+  #   everyday local   gemma-4-26B-A4B-it-uncensored-heretic (fits alongside other services)
+  #   dedicated local  DeepSeek-V4.1-Flash-1214 UD-IQ2_XXS, 65536 ctx (other local models stopped)
+  #   secondary local  Dolphin3.0-Mistral-24B, or Qwen4-35B-A3B if added (fallback host)
+  #   optional hosted  only when engagement policy allows data to leave the lab
+  # Undefined role aliases fall back to runner-fast (router_settings.fallbacks).
+  - model_name: runner-blackbox
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "hk-## blackbox penetration testing"
+      recommended_context: "64k"
+      reasoning_hint: "high"
+
+  - model_name: runner-whitebox
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "ig-## / ig-11 whitebox code assessments"
+      recommended_context: "64k"
+      reasoning_hint: "high"
+
+  - model_name: runner-re
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "r5-## reverse engineering (static analysis on an isolated host only)"
+      recommended_context: "64k"
+      reasoning_hint: "high"
+
+  - model_name: runner-forensics
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "fx-## forensic analysis"
+      recommended_context: "64k"
+      reasoning_hint: "medium-high"
+
+  - model_name: runner-ir
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "fx-## incident response"
+      recommended_context: "32k-64k"
+      reasoning_hint: "medium"
+
+  - model_name: runner-vulnassess
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "bd-## vulnerability assessment"
+      recommended_context: "32k-64k"
+      reasoning_hint: "low-medium"
+
+  - model_name: runner-hunt
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "kx-## threat hunting"
+      recommended_context: "32k-64k"
+      reasoning_hint: "medium"
+
+  - model_name: runner-exploitdev
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "ig-## exploit development"
+      recommended_context: "64k"
+      reasoning_hint: "high"
+
+  - model_name: advisory-vciso
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "ra-## vCISO (advisory)"
+      recommended_context: "64k"
+      reasoning_hint: "medium"
+
+  - model_name: advisory-compliance
+    litellm_params:
+      model: openai/<served-model-id>
+      api_base: http://<model-host>:8080/v1
+      api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
+    model_info:
+      role: "tc-## compliance auditing (advisory)"
+      recommended_context: "64k"
+      reasoning_hint: "medium"
 
   # --- Alternative backends (examples) ---
   # vLLM:
@@ -54,14 +166,54 @@ general_settings:
 # Per-role virtual keys (create with the gateway admin API; placeholders only).
 # Each key is limited to the aliases its role needs and is logged per request.
 role_keys:
-  hk:    { key: "<FOUNDRY_KEY_HK>",    models: [runner-fast] }
-  ig:    { key: "<FOUNDRY_KEY_IG>",    models: [runner-fast] }
-  ig-11: { key: "<FOUNDRY_KEY_IG11>",  models: [runner-fast] }
+  hk:    { key: "<FOUNDRY_KEY_HK>",    models: [runner-fast, runner-blackbox] }
+  ig:    { key: "<FOUNDRY_KEY_IG>",    models: [runner-fast, runner-whitebox, runner-exploitdev] }
+  ig-11: { key: "<FOUNDRY_KEY_IG11>",  models: [runner-fast, runner-whitebox] }
   id:    { key: "<FOUNDRY_KEY_ID>",    models: [runner-fast] }
-  fx:    { key: "<FOUNDRY_KEY_FX>",    models: [runner-fast] }
-  kx:    { key: "<FOUNDRY_KEY_KX>",    models: [runner-fast] }
+  fx:    { key: "<FOUNDRY_KEY_FX>",    models: [runner-fast, runner-forensics, runner-ir] }
+  kx:    { key: "<FOUNDRY_KEY_KX>",    models: [runner-fast, runner-hunt] }
+  bd:    { key: "<FOUNDRY_KEY_BD>",    models: [runner-fast, runner-vulnassess] }
+  ra:    { key: "<FOUNDRY_KEY_RA>",    models: [advisory-vciso, qa-report] }
+  tc:    { key: "<FOUNDRY_KEY_TC>",    models: [advisory-compliance, qa-report] }
   tasker: { key: "<FOUNDRY_KEY_TASKER>", models: [tasker-reasoning, runner-fast] }
   qa:     { key: "<FOUNDRY_KEY_QA>",     models: [qa-report] }
+  # r5 (reverse engineering) stays air-gapped with no key by default; runner-re only for an
+  # isolated static-analysis host that the operator explicitly connects to the gateway.
+  # r5:    { key: "<FOUNDRY_KEY_R5>",    models: [runner-re] }
 
 router_settings:
   routing_strategy: least-busy
+  # Role aliases that are not defined in a deployment fall back to the generic runner model.
+  fallbacks:
+    - runner-blackbox: [runner-fast]
+    - runner-whitebox: [runner-fast]
+    - runner-re: [runner-fast]
+    - runner-forensics: [runner-fast]
+    - runner-ir: [runner-fast]
+    - runner-vulnassess: [runner-fast]
+    - runner-hunt: [runner-fast]
+    - runner-exploitdev: [runner-fast]
+    - advisory-vciso: [runner-fast]
+    - advisory-compliance: [runner-fast]
+
+# Model tiers and per-role recommendations (documentation; not read by the gateway).
+# Full table with context windows and reasoning hints: holocron/role-models.md
+model_tiers:
+  everyday_local:  { model: gemma-4-26B-A4B-it-uncensored-heretic, note: "fits alongside other services on the model host" }
+  dedicated_local: { model: DeepSeek-V4.1-Flash-1214, quant: UD-IQ2_XXS, context: 65536, note: "model host dedicated to the foundry; other local models stopped" }
+  secondary_local: { model: Dolphin3.0-Mistral-24B, upgrade: Qwen4-35B-A3B, note: "fallback host" }
+  hosted_optional: { note: "only when engagement policy allows data to leave the lab, or on a future larger GPU host" }
+
+role_models:
+  runner-blackbox:    { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, Kimi K3.1 Pro, GLM-5.4] }
+  runner-whitebox:    { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Qwen4 Max, MiniMax M4, Claude Opus 5.5, GPT-6 Sol Daybreak] }
+  runner-re:          { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Qwen4 Max, MiniMax M4, Claude Opus 5.5, GPT-6 Sol Daybreak] }
+  runner-forensics:   { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, Qwen4 Max] }
+  runner-ir:          { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, Qwen4 Max] }
+  runner-vulnassess:  { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [DeepSeek-V4.1-Flash-1214, GLM-5.3 Flash, Kimi K3.1 Pro] }
+  runner-hunt:        { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [DeepSeek-V4.1-Flash-1214, GLM-5.3 Flash, Kimi K3.1 Pro] }
+  runner-exploitdev:  { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, Kimi K3.1 Pro, GLM-5.4] }
+  advisory-vciso:     { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, GPT-6 Sol Daybreak] }
+  advisory-compliance: { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, GPT-6 Sol Daybreak] }
+  tasker-reasoning:   { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, Kimi K3.1 Pro] }
+  qa-report:          { everyday_local: gemma-4-26B, dedicated_local: DeepSeek-V4.1-Flash-1214, hosted_optional: [Claude Opus 5.5, GPT-6 Sol Daybreak] }
