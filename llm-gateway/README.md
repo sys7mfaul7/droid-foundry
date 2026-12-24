@@ -45,9 +45,9 @@ falls back to `runner-fast`.
 | Tier | Model |
 |------|-------|
 | Everyday local | `gemma-4-26B-A4B-it-uncensored-heretic` (Gemma 4 26B), while the model host also runs other services |
-| Dedicated local | `DeepSeek-V4.1-Flash-1214` (UD-IQ2_XXS, 65536 ctx), when the model host is dedicated to the foundry |
+| Dedicated local | unset for now: 300 GB 2-bit models need more than 128 GiB unified RAM or multi-GPU hosts |
 | Secondary local fallback | `Dolphin3.0-Mistral-24B`, or `Qwen4-35B-A3B` if added |
-| Optional hosted / future GPU tier | per role, only when engagement policy allows data to leave the lab |
+| Optional hosted / future GPU tier | per role, including `DeepSeek-V4.1-Flash-1214` on larger multi-GPU / high-RAM hosts; hosted models only when engagement policy allows data to leave the lab |
 
 Per-role model recommendations, context windows (32k-64k) and reasoning effort are in
 `../config/roles.example.yaml` and [../holocron/role-models.md](../holocron/role-models.md).

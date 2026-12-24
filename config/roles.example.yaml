@@ -14,7 +14,7 @@
 #   scope              short description of the work
 #   model_alias        gateway capability alias requested by the role's runner
 #   everyday_local     model while the model host also runs other services
-#   dedicated_local    model when the model host is dedicated to the foundry
+#   dedicated_local    model when the model host is dedicated to the foundry (null = unset)
 #   secondary_local    fallback-host model
 #   hosted_optional    hosted / future GPU-host models, only if engagement policy allows
 #   context_window     recommended context in tokens
@@ -34,7 +34,9 @@ schema_version: 1
 
 model_tiers:
   everyday_local:  { model: gemma-4-26B-A4B-it-uncensored-heretic, note: "fits alongside other services on the model host" }
-  dedicated_local: { model: DeepSeek-V4.1-Flash-1214, quant: UD-IQ2_XXS, context: 65536, note: "model host dedicated to the foundry; other local models stopped" }
+  # dedicated_local is unset for now: 300 GB 2-bit models need >128 GiB unified RAM or multi-GPU hosts.
+  # DeepSeek-V4.1-Flash-1214 (UD-IQ2_XXS) is kept as an option for such larger hosts (see hosted_optional).
+  dedicated_local: { model: null, note: "pulled for now: 300 GB 2-bit models need >128 GiB unified RAM or multi-GPU hosts" }
   secondary_local: { model: Dolphin3.0-Mistral-24B, upgrade: Qwen4-35B-A3B, note: "fallback host" }
   hosted_optional: { note: "only when engagement policy allows data to leave the lab, or on a future larger GPU host" }
 
@@ -49,9 +51,9 @@ roles:
     scope: "Blackbox penetration testing, attack-path chaining, active red teaming"
     model_alias: runner-red
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro", "GLM-5.4"]
+    hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro", "GLM-5.4", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: high
     network_policy: segmented
@@ -70,9 +72,9 @@ roles:
     scope: "Web app and API testing, Burp Suite Pro (ig-11), whitebox web code review"
     model_alias: runner-web
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: high
     network_policy: segmented
@@ -91,7 +93,7 @@ roles:
     scope: "Recon plus web and API exploitation within program scope"
     model_alias: runner-bugbounty
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
     context_window: 65536
@@ -112,7 +114,7 @@ roles:
     scope: "Network and infrastructure pentesting and vulnerability assessment"
     model_alias: runner-network
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
     context_window: 65536
@@ -133,7 +135,7 @@ roles:
     scope: "Recon and intelligence gathering from public sources"
     model_alias: runner-osint
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Gemma 4 26B"]
     context_window: 32768
@@ -154,7 +156,7 @@ roles:
     scope: "SOC, defensive operations, threat hunting, detection engineering"
     model_alias: runner-blue
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
     context_window: 65536
@@ -175,9 +177,9 @@ roles:
     scope: "DFIR, forensic analysis, incident response"
     model_alias: runner-forensic
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max"]
+    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: medium-high
     network_policy: isolated-evidence
@@ -196,9 +198,9 @@ roles:
     scope: "Malware detonation and reverse engineering"
     model_alias: runner-malware
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: high
     network_policy: none
@@ -217,9 +219,9 @@ roles:
     scope: "Mobile app and binary testing"
     model_alias: runner-mobile
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: high
     network_policy: segmented
@@ -238,7 +240,7 @@ roles:
     scope: "Credential and hash cracking, wordlist and rule generation"
     model_alias: runner-cracker
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
     context_window: 32768
@@ -259,7 +261,7 @@ roles:
     scope: "Stress and resilience testing, strictly scoped and authorized"
     model_alias: runner-dos
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
     context_window: 32768
@@ -280,7 +282,7 @@ roles:
     scope: "Lab, training and CTF practice"
     model_alias: runner-student
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
     hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
     context_window: 32768
@@ -305,9 +307,9 @@ custom_roles:
     scope: "Review cloud configuration exports for misconfigurations"
     model_alias: runner-cloud-audit
     everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
-    dedicated_local: DeepSeek-V4.1-Flash-1214
+    dedicated_local: null
     secondary_local: Dolphin3.0-Mistral-24B
-    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max"]
+    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max", "DeepSeek-V4.1-Flash-1214"]
     context_window: 65536
     reasoning_effort: medium
     network_policy: management
@@ -319,5 +321,5 @@ custom_roles:
 
 # Control-plane model aliases (not runner roles).
 control_plane:
-  tasker-reasoning: { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: DeepSeek-V4.1-Flash-1214, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro"], context_window: 65536, reasoning_effort: high }
-  qa-report:        { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: DeepSeek-V4.1-Flash-1214, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "GPT-6 Sol Daybreak"], context_window: 65536, reasoning_effort: medium-high }
+  tasker-reasoning: { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: null, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro", "DeepSeek-V4.1-Flash-1214"], context_window: 65536, reasoning_effort: high }
+  qa-report:        { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: null, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "GPT-6 Sol Daybreak", "DeepSeek-V4.1-Flash-1214"], context_window: 65536, reasoning_effort: medium-high }

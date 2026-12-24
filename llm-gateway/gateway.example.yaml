@@ -13,7 +13,7 @@ model_list:
       api_key: os.environ/FOUNDRY_BACKEND_RUNNER_KEY
 
   # Stronger reasoning model for the tasker (planning, decomposition, dispatch)
-  # Recommended: dedicated local DeepSeek-V4.1-Flash-1214, else everyday local Gemma 4 26B;
+  # Recommended: everyday local Gemma 4 26B (dedicated local slot unset for now);
   # hosted Claude Opus 5.5 / Kimi K3.1 Pro only if policy allows. 64k ctx, high reasoning.
   - model_name: tasker-reasoning
     litellm_params:
@@ -22,7 +22,7 @@ model_list:
       api_key: os.environ/FOUNDRY_BACKEND_TASKER_KEY
 
   # Model used by the QA / reporting stage to check evidence and draft deliverables
-  # Recommended: dedicated local DeepSeek-V4.1-Flash-1214, else everyday local Gemma 4 26B;
+  # Recommended: everyday local Gemma 4 26B (dedicated local slot unset for now);
   # hosted Claude Opus 5.5 / GPT-6 Sol Daybreak only if policy allows. 64k ctx, medium-high reasoning.
   - model_name: qa-report
     litellm_params:
@@ -35,7 +35,8 @@ model_list:
   # admin control plane / portal get runner-<custom id> aliases the same way.
   # Point every alias at the tier in use:
   #   everyday local   gemma-4-26B-A4B-it-uncensored-heretic (fits alongside other services)
-  #   dedicated local  DeepSeek-V4.1-Flash-1214 UD-IQ2_XXS, 65536 ctx (other local models stopped)
+  #   dedicated local  unset for now (pulled for now: 300 GB 2-bit models need >128 GiB unified RAM or multi-GPU hosts);
+  #                    DeepSeek-V4.1-Flash-1214 UD-IQ2_XXS is kept for larger multi-GPU / high-RAM hosts
   #   secondary local  Dolphin3.0-Mistral-24B, or Qwen4-35B-A3B if added (fallback host)
   #   optional hosted  only when engagement policy allows data to leave the lab
   # Undefined role aliases fall back to runner-fast (router_settings.fallbacks).
@@ -225,8 +226,9 @@ router_settings:
 # config/roles.example.yaml (built-in and custom roles) and explained in holocron/role-models.md.
 model_tiers:
   everyday_local:  { model: gemma-4-26B-A4B-it-uncensored-heretic, note: "fits alongside other services on the model host" }
-  dedicated_local: { model: DeepSeek-V4.1-Flash-1214, quant: UD-IQ2_XXS, context: 65536, note: "model host dedicated to the foundry; other local models stopped" }
+  # dedicated_local is unset for now: 300 GB 2-bit models need >128 GiB unified RAM or multi-GPU hosts.
+  dedicated_local: { model: null, note: "pulled for now: 300 GB 2-bit models need >128 GiB unified RAM or multi-GPU hosts" }
   secondary_local: { model: Dolphin3.0-Mistral-24B, upgrade: Qwen4-35B-A3B, note: "fallback host" }
-  hosted_optional: { note: "only when engagement policy allows data to leave the lab, or on a future larger GPU host" }
+  hosted_optional: { note: "only when engagement policy allows data to leave the lab, or on a future larger GPU host", includes: [DeepSeek-V4.1-Flash-1214] }
 
 role_catalog: ../config/roles.example.yaml

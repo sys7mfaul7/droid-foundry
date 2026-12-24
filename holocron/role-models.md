@@ -10,22 +10,22 @@ update and delete custom roles and override any parameter without code changes.
 
 ## Built-in Athena OS roles
 
-| Athena OS role | Display name | Droid prefix | Gateway alias | Everyday local | Dedicated local | Optional hosted / future GPU tier | Context | Reasoning |
+| Athena OS role | Display name | Droid prefix | Gateway alias | Everyday local | Dedicated local (unset) | Optional hosted / future GPU tier | Context | Reasoning |
 |----------------|--------------|--------------|---------------|----------------|-----------------|-----------------------------------|---------|-----------|
-| `red` | Red Teamer | `hk-##` | `runner-red` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Kimi K3.1 Pro / GLM-5.4 | 64k | high |
-| `web` | Web Pentester | `ig-##`, `ig-11` | `runner-web` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
-| `bugbounty` | Bug Bounty Hunter | `ig-##` | `runner-bugbounty` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
-| `network` | Network Analyst | `hk-##` (alt. `id`) | `runner-network` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
-| `osint` | OSINT Specialist | `id-##` | `runner-osint` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Gemma 4 26B | 32k | medium |
-| `blue` | Blue Teamer | `kx-##` | `runner-blue` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
-| `forensic` | Forensic Analyst | `fx-##` | `runner-forensic` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Qwen4 Max | 64k | medium-high |
-| `malware` | Malware Analyst | `r5-##` | `runner-malware` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
-| `mobile` | Mobile Analyst | `ig-##` (alt. `r5`) | `runner-mobile` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
-| `cracker` | Cracker Specialist | `tk-###` (alt. `hk`) | `runner-cracker` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
-| `dos` | DoS Tester | `tk-###` | `runner-dos` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
-| `student` | Enthusiast Student | `tk-###` | `runner-student` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
-| Tasker (control plane) | - | - | `tasker-reasoning` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Kimi K3.1 Pro | 64k | high |
-| QA / reporting (control plane) | - | - | `qa-report` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | medium-high |
+| `red` | Red Teamer | `hk-##` | `runner-red` | Gemma 4 26B | unset | Claude Opus 5.5 / Kimi K3.1 Pro / GLM-5.4 / DeepSeek-V4.1-Flash-1214 | 64k | high |
+| `web` | Web Pentester | `ig-##`, `ig-11` | `runner-web` | Gemma 4 26B | unset | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak / DeepSeek-V4.1-Flash-1214 | 64k | high |
+| `bugbounty` | Bug Bounty Hunter | `ig-##` | `runner-bugbounty` | Gemma 4 26B | unset | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `network` | Network Analyst | `hk-##` (alt. `id`) | `runner-network` | Gemma 4 26B | unset | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `osint` | OSINT Specialist | `id-##` | `runner-osint` | Gemma 4 26B | unset | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Gemma 4 26B | 32k | medium |
+| `blue` | Blue Teamer | `kx-##` | `runner-blue` | Gemma 4 26B | unset | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `forensic` | Forensic Analyst | `fx-##` | `runner-forensic` | Gemma 4 26B | unset | Claude Opus 5.5 / Qwen4 Max / DeepSeek-V4.1-Flash-1214 | 64k | medium-high |
+| `malware` | Malware Analyst | `r5-##` | `runner-malware` | Gemma 4 26B | unset | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak / DeepSeek-V4.1-Flash-1214 | 64k | high |
+| `mobile` | Mobile Analyst | `ig-##` (alt. `r5`) | `runner-mobile` | Gemma 4 26B | unset | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak / DeepSeek-V4.1-Flash-1214 | 64k | high |
+| `cracker` | Cracker Specialist | `tk-###` (alt. `hk`) | `runner-cracker` | Gemma 4 26B | unset | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| `dos` | DoS Tester | `tk-###` | `runner-dos` | Gemma 4 26B | unset | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| `student` | Enthusiast Student | `tk-###` | `runner-student` | Gemma 4 26B | unset | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| Tasker (control plane) | - | - | `tasker-reasoning` | Gemma 4 26B | unset | Claude Opus 5.5 / Kimi K3.1 Pro / DeepSeek-V4.1-Flash-1214 | 64k | high |
+| QA / reporting (control plane) | - | - | `qa-report` | Gemma 4 26B | unset | Claude Opus 5.5 / GPT-6 Sol Daybreak / DeepSeek-V4.1-Flash-1214 | 64k | medium-high |
 
 Scope per role:
 
@@ -54,9 +54,9 @@ Prefix choices where more than one class could fit:
 | Tier | Model | When |
 |------|-------|------|
 | Everyday local | `gemma-4-26B-A4B-it-uncensored-heretic` (Gemma 4 26B) | Default while the model host also runs other services. Top self-hosted model in a Dec 2026 43-model pentesting benchmark (83/100, zero refusals). |
-| Dedicated local | `DeepSeek-V4.1-Flash-1214` (UD-IQ2_XXS, 65536 ctx) | When the model host is dedicated to the foundry and other local models are stopped. 92/100 in the same benchmark; #2 black-box F1 (0.729, 74.5% recall) in a Dec 2026 security-research benchmark. |
+| Dedicated local | unset for now | DeepSeek-V4.1-Flash-1214 (UD-IQ2_XXS, about 300 GB) was pulled from this slot because it crashed and left too little memory headroom. 300 GB 2-bit models need more than 128 GiB unified RAM or multi-GPU hosts. The model is kept for other uses. |
 | Secondary local fallback | `Dolphin3.0-Mistral-24B` (installed) or `Qwen4-35B-A3B` (recommended upgrade) | Every role, when the primary model host is unavailable and runners use a secondary host. |
-| Optional hosted / future GPU tier | see table | Only when engagement policy allows data to leave the lab, or once a larger GPU host serves these models. |
+| Optional hosted / future GPU tier | see table, including `DeepSeek-V4.1-Flash-1214` | Only when engagement policy allows data to leave the lab, or on a larger multi-GPU / high-RAM host that serves these models. |
 
 ## Role schema
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 - DeepSeek-V4.1-Flash-1214 pulled from the dedicated local slot
+
+- Set `dedicated_local` to `null` for every role and the control-plane aliases in
+  `config/roles.example.yaml`, and in the tier definitions in `llm-gateway/gateway.example.yaml`.
+  DeepSeek-V4.1-Flash-1214 (UD-IQ2_XXS, about 300 GB) crashed and left too little memory headroom
+  on the current model host; 300 GB 2-bit models need more than 128 GiB unified RAM or multi-GPU hosts.
+- Kept DeepSeek-V4.1-Flash-1214 under `hosted_optional` for larger multi-GPU / high-RAM hosts.
+- Updated `llm-gateway/README.md` and [role-models.md](role-models.md) to match.
+
 ## 2026-12-24 - Athena OS role names and custom-role schema
 
 - Switched the role mapping to the Athena OS built-in role names (`red`, `web`, `bugbounty`,
