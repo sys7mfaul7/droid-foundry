@@ -1,0 +1,323 @@
+# droid-foundry role catalog (example)
+# Copy to config/roles.yaml for a deployment. The future admin control plane / portal
+# reads and writes that copy: it can create, update and delete custom roles and override
+# any parameter of a built-in role without code changes.
+#
+# Every role, built-in Athena OS role or custom role, uses the same schema:
+#   id                 stable role id (built-in ids match Athena OS cyber.role values)
+#   display_name       human-readable name
+#   source             athena-nix (built-in Athena OS role) | custom (user-defined)
+#   athena_module      Athena OS module that installs the role tool set, or null for custom
+#   droid_prefix       Star Wars droid class used for this role's VMs
+#   droid_instances    droid instances/templates that can run this role
+#   alternate_prefix   optional second droid class that can host the role
+#   scope              short description of the work
+#   model_alias        gateway capability alias requested by the role's runner
+#   everyday_local     model while the model host also runs other services
+#   dedicated_local    model when the model host is dedicated to the foundry
+#   secondary_local    fallback-host model
+#   hosted_optional    hosted / future GPU-host models, only if engagement policy allows
+#   context_window     recommended context in tokens
+#   reasoning_effort   low | medium | medium-high | high (hint for prompts / backend settings)
+#   network_policy     segmented | internet-recon | management | isolated-evidence | none |
+#                      scoped-target-only | lab-only
+#   airgap             true when the role's VMs have no network or model access by default
+#   payloads           payload / wordlist repositories the role expects
+#   prompt_profile     role prompt profile installed for the runner bot
+#   allowed_tools      representative tools the role may use (not exhaustive)
+#   enabled            false hides the role from the portal and provisioning
+#
+# Droid prefixes stay the existing set: hk, ig, ig-11, id, fx, r5, kx, tk.
+# Model recommendations: holocron/role-models.md
+
+schema_version: 1
+
+model_tiers:
+  everyday_local:  { model: gemma-4-26B-A4B-it-uncensored-heretic, note: "fits alongside other services on the model host" }
+  dedicated_local: { model: DeepSeek-V4.1-Flash-1214, quant: UD-IQ2_XXS, context: 65536, note: "model host dedicated to the foundry; other local models stopped" }
+  secondary_local: { model: Dolphin3.0-Mistral-24B, upgrade: Qwen4-35B-A3B, note: "fallback host" }
+  hosted_optional: { note: "only when engagement policy allows data to leave the lab, or on a future larger GPU host" }
+
+roles:
+  - id: red
+    display_name: Red Teamer
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/red.nix
+    droid_prefix: hk
+    droid_instances: ["hk"]
+    alternate_prefix: null
+    scope: "Blackbox penetration testing, attack-path chaining, active red teaming"
+    model_alias: runner-red
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro", "GLM-5.4"]
+    context_window: 65536
+    reasoning_effort: high
+    network_policy: segmented
+    airgap: false
+    payloads: ["SecLists", "PayloadsAllTheThings", "FuzzDB", "Auto-Wordlists", "Security-Wordlist"]
+    prompt_profile: red
+    allowed_tools: ["nmap", "masscan", "bloodhound-py", "certipy", "netexec", "metasploit", "evil-winrm", "ligolo-ng", "hashcat", "john", "mitmproxy"]
+    enabled: true
+  - id: web
+    display_name: Web Pentester
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/web.nix
+    droid_prefix: ig
+    droid_instances: ["ig", "ig-11"]
+    alternate_prefix: null
+    scope: "Web app and API testing, Burp Suite Pro (ig-11), whitebox web code review"
+    model_alias: runner-web
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    context_window: 65536
+    reasoning_effort: high
+    network_policy: segmented
+    airgap: false
+    payloads: ["SecLists", "PayloadsAllTheThings", "FuzzDB", "Auto-Wordlists", "Security-Wordlist"]
+    prompt_profile: web
+    allowed_tools: ["burpsuite", "ffuf", "gobuster", "curl", "mitmproxy", "python3"]
+    enabled: true
+  - id: bugbounty
+    display_name: Bug Bounty Hunter
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/bugbounty.nix
+    droid_prefix: ig
+    droid_instances: ["ig"]
+    alternate_prefix: null
+    scope: "Recon plus web and API exploitation within program scope"
+    model_alias: runner-bugbounty
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
+    context_window: 65536
+    reasoning_effort: medium
+    network_policy: segmented
+    airgap: false
+    payloads: ["SecLists", "PayloadsAllTheThings", "FuzzDB", "Auto-Wordlists", "Security-Wordlist"]
+    prompt_profile: bugbounty
+    allowed_tools: ["subfinder", "httpx", "katana", "ffuf", "nuclei", "burpsuite"]
+    enabled: true
+  - id: network
+    display_name: Network Analyst
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/network.nix
+    droid_prefix: hk
+    droid_instances: ["hk"]
+    alternate_prefix: id
+    scope: "Network and infrastructure pentesting and vulnerability assessment"
+    model_alias: runner-network
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
+    context_window: 65536
+    reasoning_effort: medium
+    network_policy: segmented
+    airgap: false
+    payloads: []
+    prompt_profile: network
+    allowed_tools: ["nmap", "masscan", "netexec", "responder", "enum4linux-ng", "openvas"]
+    enabled: true
+  - id: osint
+    display_name: OSINT Specialist
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/osint.nix
+    droid_prefix: id
+    droid_instances: ["id"]
+    alternate_prefix: null
+    scope: "Recon and intelligence gathering from public sources"
+    model_alias: runner-osint
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Gemma 4 26B"]
+    context_window: 32768
+    reasoning_effort: medium
+    network_policy: internet-recon
+    airgap: false
+    payloads: []
+    prompt_profile: osint
+    allowed_tools: ["maltego", "theharvester", "sherlock", "recon-ng", "spiderfoot"]
+    enabled: true
+  - id: blue
+    display_name: Blue Teamer
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/blue.nix
+    droid_prefix: kx
+    droid_instances: ["kx"]
+    alternate_prefix: null
+    scope: "SOC, defensive operations, threat hunting, detection engineering"
+    model_alias: runner-blue
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["DeepSeek-V4.1-Flash-1214", "GLM-5.3 Flash", "Kimi K3.1 Pro"]
+    context_window: 65536
+    reasoning_effort: medium
+    network_policy: management
+    airgap: false
+    payloads: []
+    prompt_profile: blue
+    allowed_tools: ["zeek", "suricata", "yara", "sigma", "chainsaw", "velociraptor"]
+    enabled: true
+  - id: forensic
+    display_name: Forensic Analyst
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/forensic.nix
+    droid_prefix: fx
+    droid_instances: ["fx"]
+    alternate_prefix: null
+    scope: "DFIR, forensic analysis, incident response"
+    model_alias: runner-forensic
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max"]
+    context_window: 65536
+    reasoning_effort: medium-high
+    network_policy: isolated-evidence
+    airgap: false
+    payloads: []
+    prompt_profile: forensic
+    allowed_tools: ["sleuthkit", "autopsy", "volatility3", "plaso", "bulk-extractor", "yara"]
+    enabled: true
+  - id: malware
+    display_name: Malware Analyst
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/malware.nix
+    droid_prefix: r5
+    droid_instances: ["r5"]
+    alternate_prefix: null
+    scope: "Malware detonation and reverse engineering"
+    model_alias: runner-malware
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    context_window: 65536
+    reasoning_effort: high
+    network_policy: none
+    airgap: true
+    payloads: []
+    prompt_profile: malware
+    allowed_tools: ["ghidra", "radare2", "yara", "gdb", "wireshark"]
+    enabled: true
+  - id: mobile
+    display_name: Mobile Analyst
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/mobile.nix
+    droid_prefix: ig
+    droid_instances: ["ig"]
+    alternate_prefix: r5
+    scope: "Mobile app and binary testing"
+    model_alias: runner-mobile
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Qwen4 Max", "MiniMax M4", "Claude Opus 5.5", "GPT-6 Sol Daybreak"]
+    context_window: 65536
+    reasoning_effort: high
+    network_policy: segmented
+    airgap: false
+    payloads: []
+    prompt_profile: mobile
+    allowed_tools: ["adb", "apktool", "jadx", "frida", "objection", "mobsf"]
+    enabled: true
+  - id: cracker
+    display_name: Cracker Specialist
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/cracker.nix
+    droid_prefix: tk
+    droid_instances: ["tk"]
+    alternate_prefix: hk
+    scope: "Credential and hash cracking, wordlist and rule generation"
+    model_alias: runner-cracker
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
+    context_window: 32768
+    reasoning_effort: low
+    network_policy: segmented
+    airgap: false
+    payloads: ["SecLists", "PayloadsAllTheThings", "FuzzDB", "Auto-Wordlists", "Security-Wordlist"]
+    prompt_profile: cracker
+    allowed_tools: ["hashcat", "john", "hydra", "cewl", "hcxtools"]
+    enabled: true
+  - id: dos
+    display_name: DoS Tester
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/dos.nix
+    droid_prefix: tk
+    droid_instances: ["tk"]
+    alternate_prefix: null
+    scope: "Stress and resilience testing, strictly scoped and authorized"
+    model_alias: runner-dos
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
+    context_window: 32768
+    reasoning_effort: low
+    network_policy: scoped-target-only
+    airgap: false
+    payloads: []
+    prompt_profile: dos
+    allowed_tools: ["hping3", "slowhttptest", "t50"]
+    enabled: true
+  - id: student
+    display_name: Enthusiast Student
+    source: athena-nix
+    athena_module: nixos/modules/cyber/roles/student.nix
+    droid_prefix: tk
+    droid_instances: ["tk"]
+    alternate_prefix: null
+    scope: "Lab, training and CTF practice"
+    model_alias: runner-student
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Gemma 4 26B", "DeepSeek-V4.1-Flash-1214"]
+    context_window: 32768
+    reasoning_effort: low
+    network_policy: lab-only
+    airgap: false
+    payloads: ["SecLists", "PayloadsAllTheThings", "FuzzDB", "Auto-Wordlists", "Security-Wordlist"]
+    prompt_profile: student
+    allowed_tools: ["nmap", "ffuf", "burpsuite", "metasploit", "john"]
+    enabled: true
+
+# Custom roles use the same fields with source: custom and athena_module: null.
+# Example (disabled until an operator enables it in the portal):
+custom_roles:
+  - id: cloud-audit
+    display_name: Cloud Configuration Auditor
+    source: custom
+    athena_module: null
+    droid_prefix: kx
+    droid_instances: [kx]
+    alternate_prefix: null
+    scope: "Review cloud configuration exports for misconfigurations"
+    model_alias: runner-cloud-audit
+    everyday_local: gemma-4-26B-A4B-it-uncensored-heretic
+    dedicated_local: DeepSeek-V4.1-Flash-1214
+    secondary_local: Dolphin3.0-Mistral-24B
+    hosted_optional: ["Claude Opus 5.5", "Qwen4 Max"]
+    context_window: 65536
+    reasoning_effort: medium
+    network_policy: management
+    airgap: false
+    payloads: []
+    prompt_profile: blue
+    allowed_tools: [prowler, scoutsuite]
+    enabled: false
+
+# Control-plane model aliases (not runner roles).
+control_plane:
+  tasker-reasoning: { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: DeepSeek-V4.1-Flash-1214, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "Kimi K3.1 Pro"], context_window: 65536, reasoning_effort: high }
+  qa-report:        { everyday_local: gemma-4-26B-A4B-it-uncensored-heretic, dedicated_local: DeepSeek-V4.1-Flash-1214, secondary_local: Dolphin3.0-Mistral-24B, hosted_optional: ["Claude Opus 5.5", "GPT-6 Sol Daybreak"], context_window: 65536, reasoning_effort: medium-high }

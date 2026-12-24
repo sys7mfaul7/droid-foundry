@@ -20,21 +20,25 @@ Clients request an alias; the gateway maps it to a backend. See `gateway.example
 
 ### Per-role aliases
 
-Each security-service role has its own alias, so its model can be tuned without affecting
-other roles. A role alias that a deployment does not define falls back to `runner-fast`.
+Each Athena OS built-in role has its own alias, so its model can be tuned without affecting
+other roles. Custom roles added through the future admin control plane / portal get
+`runner-<custom id>` aliases the same way. A role alias that a deployment does not define
+falls back to `runner-fast`.
 
-| Alias | Droid class | Security role |
-|-------|-------------|---------------|
-| `runner-blackbox` | `hk-##` | Blackbox penetration testing |
-| `runner-whitebox` | `ig-##`, `ig-11` | Whitebox code assessments |
-| `runner-re` | `r5-##` | Reverse engineering (isolated static analysis only) |
-| `runner-forensics` | `fx-##` | Forensic analysis |
-| `runner-ir` | `fx-##` | Incident response |
-| `runner-vulnassess` | `bd-##` | Vulnerability assessment |
-| `runner-hunt` | `kx-##` | Threat hunter |
-| `runner-exploitdev` | `ig-##` | Exploit development |
-| `advisory-vciso` | `ra-##` | vCISO |
-| `advisory-compliance` | `tc-##` | Compliance auditing |
+| Alias | Athena OS role | Droid class | Display name |
+|-------|----------------|-------------|--------------|
+| `runner-red` | `red` | `hk-##` | Red Teamer |
+| `runner-web` | `web` | `ig-##`, `ig-11` | Web Pentester |
+| `runner-bugbounty` | `bugbounty` | `ig-##` | Bug Bounty Hunter |
+| `runner-network` | `network` | `hk-##` (alt. `id`) | Network Analyst |
+| `runner-osint` | `osint` | `id-##` | OSINT Specialist |
+| `runner-blue` | `blue` | `kx-##` | Blue Teamer |
+| `runner-forensic` | `forensic` | `fx-##` | Forensic Analyst |
+| `runner-malware` | `malware` | `r5-##` | Malware Analyst (air-gapped by default) |
+| `runner-mobile` | `mobile` | `ig-##` (alt. `r5`) | Mobile Analyst |
+| `runner-cracker` | `cracker` | `tk-###` (alt. `hk`) | Cracker Specialist |
+| `runner-dos` | `dos` | `tk-###` | DoS Tester |
+| `runner-student` | `student` | `tk-###` | Enthusiast Student |
 
 ### Model tiers
 
@@ -45,8 +49,8 @@ other roles. A role alias that a deployment does not define falls back to `runne
 | Secondary local fallback | `Dolphin3.0-Mistral-24B`, or `Qwen4-35B-A3B` if added |
 | Optional hosted / future GPU tier | per role, only when engagement policy allows data to leave the lab |
 
-Per-role model recommendations, context windows (32k-64k) and reasoning hints are in
-[../holocron/role-models.md](../holocron/role-models.md).
+Per-role model recommendations, context windows (32k-64k) and reasoning effort are in
+`../config/roles.example.yaml` and [../holocron/role-models.md](../holocron/role-models.md).
 
 ## Backends
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-24 - Athena OS role names and custom-role schema
+
+- Switched the role mapping to the Athena OS built-in role names (`red`, `web`, `bugbounty`,
+  `network`, `osint`, `blue`, `forensic`, `malware`, `mobile`, `cracker`, `dos`, `student`).
+- Removed vCISO, compliance auditing, the advisory plane and the added `bd-##`, `tc-##` and
+  `ra-##` prefixes. The droid prefixes are the original `hk`, `ig`, `ig-11`, `id`, `fx`, `r5`,
+  `kx` and `tk`.
+- Added `config/roles.example.yaml`: one declarative schema for built-in and custom roles
+  (id, display name, source, Athena module, droid prefix, model alias, model tiers, context,
+  reasoning effort, network policy, air gap, payloads, prompt profile, allowed tools, enabled),
+  intended for the future admin control plane / portal. Includes a disabled custom-role example.
+- Replaced the earlier per-role gateway aliases with `runner-<role id>` aliases and updated
+  role key placeholders and `runner-fast` fallbacks in `llm-gateway/gateway.example.yaml`.
+- Rewrote [role-models.md](role-models.md) for the Athena OS roles.
+
+## 2026-12-24 - Security roles and model mapping
+
 ## 2026-12-24 - Security roles and model mapping
 
 - Mapped the ten security-service roles (blackbox penetration testing, whitebox code

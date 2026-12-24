@@ -1,62 +1,53 @@
-# Security roles and model mapping
+# Roles and model mapping
 
-Ten security-service roles are mapped onto the droid naming scheme and onto LLM gateway
-capability aliases. The naming itself lives in `config/naming.example.yaml`; the gateway
-configuration lives in `llm-gateway/gateway.example.yaml`. This page explains both.
+droid-foundry uses the **Athena OS built-in cyber security roles** as its canonical roles and
+keeps the existing Star Wars droid prefixes (`ct-00`, `hk-##`, `ig-##`, `ig-11`, `id-##`,
+`fx-##`, `r5-##`, `kx-##`, `tk-###`). No additional prefixes are introduced.
 
-Existing prefixes are unchanged: `ct-00`, `hk-##`, `ig-##`, `ig-11`, `id-##`, `fx-##`,
-`r5-##`, `kx-##`, `tk-###`. Three new classes extend the same taxonomy for roles that had no
-droid class yet:
+The machine-readable catalog is `config/roles.example.yaml`. Every role, built-in or custom,
+uses the same declarative schema so the future admin control plane / portal can create,
+update and delete custom roles and override any parameter without code changes.
 
-| New class | Droid basis | Role |
-|-----------|-------------|------|
-| `bd-##` | BD explorer droids (small, methodical scanners) | Vulnerability assessment |
-| `tc-##` | TC protocol droids (etiquette, rules and records) | Compliance auditing (GRC) |
-| `ra-##` | RA-7 protocol / advisor droids | vCISO (advisory, GRC) |
+## Built-in Athena OS roles
 
-`ra-##` and `tc-##` are advisory droids on the **advisory plane**: they work from promoted
-findings and documents, not from target networks.
+| Athena OS role | Display name | Droid prefix | Gateway alias | Everyday local | Dedicated local | Optional hosted / future GPU tier | Context | Reasoning |
+|----------------|--------------|--------------|---------------|----------------|-----------------|-----------------------------------|---------|-----------|
+| `red` | Red Teamer | `hk-##` | `runner-red` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Kimi K3.1 Pro / GLM-5.4 | 64k | high |
+| `web` | Web Pentester | `ig-##`, `ig-11` | `runner-web` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
+| `bugbounty` | Bug Bounty Hunter | `ig-##` | `runner-bugbounty` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `network` | Network Analyst | `hk-##` (alt. `id`) | `runner-network` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `osint` | OSINT Specialist | `id-##` | `runner-osint` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Gemma 4 26B | 32k | medium |
+| `blue` | Blue Teamer | `kx-##` | `runner-blue` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash / Kimi K3.1 Pro | 64k | medium |
+| `forensic` | Forensic Analyst | `fx-##` | `runner-forensic` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Qwen4 Max | 64k | medium-high |
+| `malware` | Malware Analyst | `r5-##` | `runner-malware` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
+| `mobile` | Mobile Analyst | `ig-##` (alt. `r5`) | `runner-mobile` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high |
+| `cracker` | Cracker Specialist | `tk-###` (alt. `hk`) | `runner-cracker` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| `dos` | DoS Tester | `tk-###` | `runner-dos` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| `student` | Enthusiast Student | `tk-###` | `runner-student` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Gemma 4 26B / DeepSeek-V4.1-Flash-1214 | 32k | low |
+| Tasker (control plane) | - | - | `tasker-reasoning` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Kimi K3.1 Pro | 64k | high |
+| QA / reporting (control plane) | - | - | `qa-report` | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | medium-high |
 
-## Role to droid class
+Scope per role:
 
-| # | Security role | Droid class | Plane | Notes |
-|---|---------------|-------------|-------|-------|
-| 1 | Blackbox penetration testing | `hk-##` | execution | Existing "pentest and red team" class |
-| 2 | Whitebox code assessments | `ig-##` (`ig-11` for web apps with Burp Suite Pro) | execution | Existing "exploitation and web apps" class, extended to source review |
-| 3 | Reverse engineering | `r5-##` | execution | Existing class; air-gapped |
-| 4 | Forensic analysis | `fx-##` | execution | Existing "DFIR and forensics" class |
-| 5 | Incident response | `fx-##` | execution | Shares the DFIR class |
-| 6 | Vulnerability assessment | `bd-##` (new) | execution | Scanning, validation and prioritisation without exploitation |
-| 7 | Threat hunter | `kx-##` | execution | Existing "blue team and SOC" class |
-| 8 | Exploit development | `ig-##` | execution | Existing "exploitation" class |
-| 9 | vCISO | `ra-##` (new) | advisory | Security strategy, risk and executive reporting |
-| 10 | Compliance auditing | `tc-##` (new) | advisory | Framework mapping and audit evidence |
+- `red`: Blackbox penetration testing, attack-path chaining, active red teaming.
+- `web`: Web app and API testing, Burp Suite Pro (ig-11), whitebox web code review.
+- `bugbounty`: Recon plus web and API exploitation within program scope.
+- `network`: Network and infrastructure pentesting and vulnerability assessment.
+- `osint`: Recon and intelligence gathering from public sources.
+- `blue`: SOC, defensive operations, threat hunting, detection engineering.
+- `forensic`: DFIR, forensic analysis, incident response.
+- `malware`: Malware detonation and reverse engineering.
+- `mobile`: Mobile app and binary testing.
+- `cracker`: Credential and hash cracking, wordlist and rule generation.
+- `dos`: Stress and resilience testing, strictly scoped and authorized.
+- `student`: Lab, training and CTF practice.
 
-Role templates follow the existing rule (`bd-00-template`, `tc-00-template`, `ra-00-template`);
-disposable test clones use `9x` numbers. Nix role modules for the new classes are not written yet.
+Prefix choices where more than one class could fit:
 
-## Gateway aliases
-
-Runners and the control plane keep requesting capability aliases, never backend hosts.
-Each role gets its own runner alias so its model can be tuned without touching other roles;
-`runner-fast` stays as the generic default and as the fallback for any role alias that a
-deployment does not define.
-
-| Role | Gateway alias |
-|------|---------------|
-| Blackbox penetration testing | `runner-blackbox` |
-| Whitebox code assessments | `runner-whitebox` |
-| Reverse engineering | `runner-re` |
-| Forensic analysis | `runner-forensics` |
-| Incident response | `runner-ir` |
-| Vulnerability assessment | `runner-vulnassess` |
-| Threat hunter | `runner-hunt` |
-| Exploit development | `runner-exploitdev` |
-| vCISO | `advisory-vciso` |
-| Compliance auditing | `advisory-compliance` |
-| Tasker (control plane) | `tasker-reasoning` |
-| QA / reporting (control plane) | `qa-report` |
-| Any runner without a role alias | `runner-fast` |
+- `network`: `hk-##` (infrastructure pentesting); `id-##` can be used for discovery-only work.
+- `mobile`: `ig-##` for dynamic app and API testing; `r5-##` for static binary analysis.
+- `cracker`: `tk-###` workers for cracking jobs; `hk-##` when cracking is part of a red-team engagement.
+- `dos` and `student`: `tk-###` interchangeable workers.
 
 ## Model tiers
 
@@ -64,39 +55,46 @@ deployment does not define.
 |------|-------|------|
 | Everyday local | `gemma-4-26B-A4B-it-uncensored-heretic` (Gemma 4 26B) | Default while the model host also runs other services. Top self-hosted model in a Dec 2026 43-model pentesting benchmark (83/100, zero refusals). |
 | Dedicated local | `DeepSeek-V4.1-Flash-1214` (UD-IQ2_XXS, 65536 ctx) | When the model host is dedicated to the foundry and other local models are stopped. 92/100 in the same benchmark; #2 black-box F1 (0.729, 74.5% recall) in a Dec 2026 security-research benchmark. |
-| Secondary local fallback | `Dolphin3.0-Mistral-24B` (installed) or `Qwen4-35B-A3B` (recommended upgrade) | When the primary model host is unavailable and runners use a secondary host. |
-| Optional hosted / future GPU tier | see per-role table | Only when engagement policy allows data to leave the lab, or once a larger GPU host serves these models. |
+| Secondary local fallback | `Dolphin3.0-Mistral-24B` (installed) or `Qwen4-35B-A3B` (recommended upgrade) | Every role, when the primary model host is unavailable and runners use a secondary host. |
+| Optional hosted / future GPU tier | see table | Only when engagement policy allows data to leave the lab, or once a larger GPU host serves these models. |
 
-Benchmarks: Sn1per local LLM pentesting benchmark (Dec 2026) and Escape "benchmarking AI
-models for security research" (Dec 2026).
+## Role schema
 
-## Recommended models per role
+| Field | Meaning |
+|-------|---------|
+| `id` | Stable role id; built-in ids match Athena OS `cyber.role` values |
+| `display_name` | Human-readable name |
+| `source` | `athena-nix` (built-in) or `custom` (user-defined) |
+| `athena_module` | Athena OS role module, or `null` for custom roles |
+| `droid_prefix` | Droid class for the role's VMs |
+| `droid_instances` | Droid instances or templates that can run the role |
+| `alternate_prefix` | Optional second droid class that can host the role |
+| `scope` | Short description of the work |
+| `model_alias` | Gateway capability alias requested by the role's runner |
+| `everyday_local`, `dedicated_local`, `secondary_local` | Local model per tier |
+| `hosted_optional` | Hosted / future GPU-host models, only if policy allows |
+| `context_window` | Recommended context in tokens |
+| `reasoning_effort` | `low`, `medium`, `medium-high`, `high` |
+| `network_policy` | `segmented`, `internet-recon`, `management`, `isolated-evidence`, `none`, `scoped-target-only`, `lab-only` |
+| `airgap` | `true` when the role's VMs have no network or model access by default |
+| `payloads` | Payload / wordlist repositories the role expects |
+| `prompt_profile` | Role prompt profile for the runner bot |
+| `allowed_tools` | Representative tools the role may use |
+| `enabled` | `false` hides the role from the portal and provisioning |
 
-| Role | Everyday local | Dedicated local | Optional hosted / future GPU tier | Context | Reasoning hint |
-|------|----------------|-----------------|-----------------------------------|---------|----------------|
-| Blackbox penetration testing | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 (primary) / Kimi K3.1 Pro / GLM-5.4 | 64k | high; long attack chains, keep tool output trimmed |
-| Whitebox code assessments | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max (0.904 white-box F1) / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high; review file by file, cite code locations |
-| Reverse engineering | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Qwen4 Max / MiniMax M4 / Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | high; static analysis only |
-| Forensic analysis | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Qwen4 Max | 64k | medium-high; timeline correlation, preserve evidence hashes |
-| Incident response | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Qwen4 Max | 32k-64k | medium; fast triage first, then correlation |
-| Vulnerability assessment | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash (fast triage), escalate to Gemma 4 26B / Kimi K3.1 Pro | 32k-64k | low-medium; high volume, dedupe and prioritise |
-| Threat hunter | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | DeepSeek-V4.1-Flash-1214 / GLM-5.3 Flash (fast triage), escalate to Gemma 4 26B / Kimi K3.1 Pro | 32k-64k | medium; hypothesis-driven queries over logs |
-| Exploit development | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 (primary) / Kimi K3.1 Pro / GLM-5.4 | 64k | high; iterative, verify each step in the lab |
-| vCISO | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | medium; long-context policy and executive reporting |
-| Compliance auditing | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | medium; framework mapping with evidence references |
-| Tasker (`tasker-reasoning`) | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / Kimi K3.1 Pro | 64k | high; planning, decomposition, droid-class selection |
-| QA / reporting (`qa-report`) | Gemma 4 26B | DeepSeek-V4.1-Flash-1214 | Claude Opus 5.5 / GPT-6 Sol Daybreak | 64k | medium-high; careful evidence review and writing |
+Custom roles are listed under `custom_roles` with `source: custom` and `athena_module: null`;
+the catalog includes a disabled `cloud-audit` example.
 
-Secondary local fallback for every row: `Dolphin3.0-Mistral-24B`, or `Qwen4-35B-A3B` if added.
+## Gateway aliases
 
-The "reasoning hint" is guidance for role prompts and sampling settings; how it is passed
-depends on the backend (for example a thinking toggle or a reasoning-effort parameter).
+Each built-in role has its own alias (`runner-<role id>`). `runner-fast` stays the generic
+default, and any role alias a deployment does not define falls back to `runner-fast`.
+`tasker-reasoning` and `qa-report` remain the control-plane aliases.
 
 ## Isolation notes
 
-- `r5-##` (reverse engineering / detonation) stays air-gapped with no model access by default.
-  `runner-re` applies only to static analysis on an isolated analysis host that the operator
-  explicitly connects to the gateway; detonated samples never get model or network access.
-- Advisory droids (`ra-##`, `tc-##`) read promoted findings through the reporting promotion
-  gate (see [data-isolation.md](data-isolation.md)); they do not reach target networks.
+- `malware` runs on `r5-##`, which stays air-gapped with no model access by default.
+  `runner-malware` applies only to static analysis on an isolated analysis host that the
+  operator explicitly connects to the gateway; detonated samples never get model or network access.
+- `dos` is strictly scoped: only explicitly authorized targets, within agreed limits.
 - Hosted models are used only when the engagement policy allows data to leave the lab.
