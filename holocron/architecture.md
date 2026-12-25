@@ -61,3 +61,72 @@ A future deployment script will read `config/naming.yaml` to apply the naming th
 ## Operating modes
 
 See [operations.md](operations.md): `human`, `assist`, `bot`.
+
+## Component and control-plane diagram
+
+The planned admin control plane / portal manages the deployment role catalog
+(`config/roles.yaml`, copied from [`config/roles.example.yaml`](../config/roles.example.yaml)).
+Built-in Athena OS roles and custom roles share one schema, so the portal can add custom
+roles (for example the disabled `cloud-audit` example) and override parameters without code
+changes. Each role resolves to a droid prefix and a `runner-<role id>` gateway alias.
+
+```mermaid
+flowchart TB
+  H["Human operator"]
+  subgraph CP["Control plane (never inside a runner VM)"]
+    P["Admin portal (planned)<br/>manages config/roles.yaml"]
+    CAT["Role catalog<br/>12 built-in Athena OS roles<br/>+ custom roles"]
+    T["Tasker<br/>tasker-reasoning"]
+    Q["QA / reporting<br/>qa-report"]
+  end
+  subgraph EP["Execution plane: role runners"]
+    R1["hk-##<br/>red, network"]
+    R2["ig-## / ig-11<br/>web, bugbounty, mobile"]
+    R3["id-##<br/>osint"]
+    R4["fx-##<br/>forensic"]
+    R5["kx-##<br/>blue"]
+    R6["tk-###<br/>cracker, dos, student"]
+    R7["r5-##<br/>malware, air-gapped"]
+  end
+  subgraph GW["LLM gateway"]
+    GA["runner-role<br/>runner-fast fallback"]
+    GC["tasker-reasoning<br/>qa-report"]
+    BE["Everyday local: Gemma 4 26B<br/>dedicated local: unset<br/>optional hosted by policy"]
+  end
+  subgraph ST["Storage"]
+    L1["L1 per-engagement LUKS"]
+    L2["L2 role-isolated artifacts"]
+    L3["L3 deliverables"]
+  end
+  H <--> T
+  H -.-> P
+  P --> CAT
+  CAT -.->|"prefix, alias, policy"| T
+  T -->|"dispatch over SSH"| R1
+  T --> R2
+  T --> R3
+  T --> R4
+  T --> R5
+  T --> R6
+  R1 --> GA
+  R2 --> GA
+  R3 --> GA
+  R4 --> GA
+  R5 --> GA
+  R6 --> GA
+  T --> GC
+  Q --> GC
+  GA --> BE
+  GC --> BE
+  R1 --> L1
+  R2 --> L1
+  R3 --> L1
+  R4 --> L1
+  R5 --> L1
+  R6 --> L1
+  R7 -.->|"exported analysis only"| L1
+  L1 --> L2
+  L2 -->|"promotion gate"| L3
+  L2 --> Q
+  Q -->|"approved findings"| L3
+```

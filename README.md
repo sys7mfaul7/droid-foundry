@@ -4,7 +4,7 @@ Self-contained security-services lab built from role-based **droid** VMs (Athena
 It is developed on existing infrastructure but is designed as its own application: portable
 across hypervisors (QEMU/KVM, Proxmox) and clouds that provide QEMU-compatible virtualization
 and segmented networking, with its own model tier, its own CLI control plane, and its own
-documentation (`holocron/`).
+documentation ([holocron/](holocron/)).
 
 Every droid can be driven by a **human**, a **human + bot assistant**, or a **bot** directed by
 an operator or a tasker bot. Engagement data is isolated per engagement and per role.
@@ -12,51 +12,139 @@ an operator or a tasker bot. Engagement data is isolated per engagement and per 
 ## Architecture
 
 ```
-                         +--------------------------------------+
-   Human operator  <---> | Control plane                        |
-   (CLI-first)           |  tasker (reasoning)  +  QA/reporting |
-                         +----+--------------------+------------+
-                              | dispatch (SSH)     | collect / review
-                              v                    ^
-        +---------------------+--------------------+---------------------+
-        | Execution plane: role runners                                  |
-        |  hk-##  ig-##  ig-11  id-##  fx-##  kx-##  r5-## (air-gapped)   |
-        |  tk-### interchangeable workers                                |
-        +-----------+----------------------------------+-----------------+
-                    | OpenAI-compatible API            | artifacts
-                    v                                  v
-        +---------------------------+     +----------------------------------+
-        | Modular LLM gateway       |     | Isolated storage                 |
-        |  runner-fast              |     |  L1 per-engagement LUKS disks    |
-        |  tasker-reasoning         |     |  L2 role-isolated artifact store |
-        |  qa-report                |     |  L3 reporting promotion gate     |
-        +---------------------------+     +----------------------------------+
+                          +--------------------------------------------+
+   Human operator  <--->  | Control plane                              |
+   (CLI-first)            |  admin portal (planned)                    |
+                          |    config/roles.yaml: built-in + custom    |
+                          |  tasker (tasker-reasoning)                 |
+                          |  QA/reporting (qa-report)                  |
+                          +-----+--------------------------+-----------+
+                                | dispatch (SSH)           | collect / review
+                                v                          ^
+        +-----------------------+--------------------------+----------------------+
+        | Execution plane: Athena OS role runners                                 |
+        |  red, network              hk-##                                        |
+        |  web, bugbounty, mobile    ig-## / ig-11                                |
+        |  osint                     id-##                                        |
+        |  forensic                  fx-##                                        |
+        |  blue                      kx-##                                        |
+        |  cracker, dos, student     tk-###                                       |
+        |  malware                   r5-## (air-gapped, no model access)          |
+        +-------------+----------------------------------------+------------------+
+                      | OpenAI-compatible API                  | artifacts
+                      v                                        v
+        +---------------------------------+     +----------------------------------+
+        | Modular LLM gateway             |     | Isolated storage                 |
+        |  runner-<role>                  |     |  L1 per-engagement LUKS disks    |
+        |  runner-fast (fallback)         |     |  L2 role-isolated artifact store |
+        |  tasker-reasoning               |     |  promotion gate (QA review)      |
+        |  qa-report                      |     |  L3 deliverables                 |
+        |  everyday local: Gemma 4 26B    |     +----------------------------------+
+        |  dedicated local: unset         |
+        |  optional hosted (policy)       |
+        +---------------------------------+
 ```
 
 ```mermaid
-flowchart LR
-  H[Human operator] <-->|CLI| T[Tasker + QA/reporting<br/>control plane]
-  T -->|dispatch: ssh runner-exec| R1[hk-## pentest]
-  T -->|dispatch| R2[ig-## / ig-11 web]
-  T -->|dispatch| R3[id / fx / kx]
-  R1 & R2 & R3 -->|collect artifacts| T
-  R1 & R2 & R3 --> G[LLM gateway<br/>runner-fast / tasker-reasoning / qa-report]
-  T --> G
-  G --> B[(llama.cpp / vLLM / remote)]
-  R1 & R2 & R3 --> S1[(L1 per-engagement LUKS disk)]
-  S1 --> S2[(L2 role-isolated artifact store)]
-  S2 -->|promotion gate| S3[(L3 deliverables)]
+flowchart TB
+  H["Human operator"]
+  subgraph CP["Control plane (CLI-first)"]
+    P["Admin portal (planned)<br/>config/roles.yaml<br/>built-in + custom roles"]
+    T["Tasker<br/>tasker-reasoning"]
+    Q["QA / reporting<br/>qa-report"]
+  end
+  subgraph EP["Execution plane: Athena OS role runners"]
+    R1["hk-##<br/>red, network"]
+    R2["ig-## / ig-11<br/>web, bugbounty, mobile"]
+    R3["id-##<br/>osint"]
+    R4["fx-##<br/>forensic"]
+    R5["kx-##<br/>blue"]
+    R6["tk-###<br/>cracker, dos, student"]
+    R7["r5-##<br/>malware, air-gapped"]
+  end
+  subgraph GW["LLM gateway"]
+    GA["runner-role aliases<br/>runner-fast fallback"]
+    GC["tasker-reasoning<br/>qa-report"]
+    GM["Everyday local: Gemma 4 26B<br/>dedicated local: unset<br/>optional hosted by policy"]
+  end
+  subgraph ST["Isolated storage"]
+    L1["L1 per-engagement LUKS disks"]
+    L2["L2 role-isolated artifact store"]
+    PG{"Promotion gate<br/>QA review"}
+    L3["L3 deliverables"]
+  end
+  H <--> T
+  H -.-> P
+  P -.->|"role catalog"| T
+  T -->|"dispatch over SSH"| R1
+  T --> R2
+  T --> R3
+  T --> R4
+  T --> R5
+  T --> R6
+  R1 --> GA
+  R2 --> GA
+  R3 --> GA
+  R4 --> GA
+  R5 --> GA
+  R6 --> GA
+  T --> GC
+  Q --> GC
+  GA --> GM
+  GC --> GM
+  R1 --> L1
+  R2 --> L1
+  R3 --> L1
+  R4 --> L1
+  R5 --> L1
+  R6 --> L1
+  R7 -.->|"exported analysis only"| L1
+  L1 -->|"collect"| L2
+  L2 --> PG
+  Q -.->|"review"| PG
+  PG -->|"approved"| L3
+  L2 -->|"collect / review"| Q
 ```
 
-- **Control plane** (tasker + QA/reporting) never runs inside a target-facing runner VM.
+- **Control plane** (tasker + QA/reporting, plus the planned admin portal) never runs inside a
+  target-facing runner VM. The portal manages the deployment role catalog
+  [`config/roles.yaml`](config/roles.example.yaml) (built-in Athena OS roles and custom roles).
 - **Execution plane** runners are role-scoped and stateless on the OS disk; engagement data
-  lives on attached encrypted disks.
-- **LLM gateway** is the foundry's own router; it does not share personal/companion-bot backends.
-- **Storage** isolates each engagement and each security role (see `holocron/data-isolation.md`).
+  lives on attached encrypted disks. The `r5-##` malware runner stays air-gapped.
+- **LLM gateway** ([`llm-gateway/`](llm-gateway/README.md)) is the foundry's own router; it does
+  not share personal/companion-bot backends. Runners request `runner-<role>`, which falls back
+  to `runner-fast`; the control plane uses `tasker-reasoning` and `qa-report`.
+- **Storage** isolates each engagement and each security role (see
+  [holocron/data-isolation.md](holocron/data-isolation.md)).
+
+## Engagement workflow
+
+```mermaid
+flowchart TD
+  A["1. Provision engagement LUKS disk (L1)"] --> B["2. Start assigned role droids and attach the disk"]
+  B --> C["3. Tasker scopes objectives and dispatches role tasks"]
+  C --> M{"Operating mode"}
+  M -->|"human"| MH["human: operator works by hand<br/>runner bot stays idle"]
+  M -->|"assist"| MA["assist: human plus runner-assist<br/>OpenCode in tmux"]
+  M -->|"bot"| MB["bot: operator or tasker runs<br/>runner-exec over SSH"]
+  MH --> ART["Artifacts written on the engagement disk"]
+  MA --> ART
+  MB --> ART
+  ART --> COL["foundry-ctl collect"]
+  COL --> L2["L2 role-isolated artifact store<br/>eng-id / role prefix"]
+  L2 --> G{"Promotion gate<br/>QA / reporting review"}
+  G -->|"rework"| C
+  G -->|"approved"| L3["L3 deliverables"]
+  L3 --> TD["Teardown: unmount, detach disk,<br/>destroy disposable runners or roll back ig-11"]
+```
+
+Details: [holocron/operations.md](holocron/operations.md) (lifecycle and sequence diagram),
+[holocron/architecture.md](holocron/architecture.md) (components and control plane) and
+[holocron/role-models.md](holocron/role-models.md) (roles and LLM routing).
 
 ## Droid naming
 
-Naming is configurable in `config/naming.example.yaml`; the default keeps the droid theme.
+Naming is configurable in [`config/naming.example.yaml`](config/naming.example.yaml); the default keeps the droid theme.
 
 | Name | Role |
 |------|------|
@@ -75,7 +163,7 @@ Naming is configurable in `config/naming.example.yaml`; the default keeps the dr
 Roles use the Athena OS built-in role names: `red`, `web`, `bugbounty`, `network`, `osint`,
 `blue` (including threat hunting), `forensic`, `malware`, `mobile`, `cracker`, `dos` and
 `student`. Each role maps onto the existing droid prefixes above. The role catalog
-`config/roles.example.yaml` defines every role, built-in or custom, with the same parameter
+[`config/roles.example.yaml`](config/roles.example.yaml) defines every role, built-in or custom, with the same parameter
 schema (droid prefix, gateway alias, model tiers, context, reasoning, network policy,
 payloads, prompt profile, tools), so a future admin control plane or portal can add custom
 roles and override parameters without code changes. See
@@ -96,20 +184,20 @@ Switch or show the mode inside a guest with `runner-mode [human|assist|bot]`.
 
 ## Repository layout
 
-```
-config/            naming theme, droid prefixes and role catalog (examples)
-nix/               shared runner-LLM module, role modules, apply-role.sh
-deploy/qemu/       local QEMU/KVM launcher and engagement-disk guide
-deploy/proxmox/    template import helper and Proxmox deployment notes
-llm-gateway/       modular OpenAI-compatible gateway config (example) and notes
-orchestrator/      CLI-first control plane design and foundry-ctl stub
-holocron/          dedicated project documentation
-```
+| Path | Contents |
+|------|----------|
+| [`config/`](config/roles.example.yaml) | Naming theme, droid prefixes ([`naming.example.yaml`](config/naming.example.yaml)) and role catalog ([`roles.example.yaml`](config/roles.example.yaml)) |
+| [`nix/`](nix/runner-llm.nix) | Shared runner-LLM module, [role modules](nix/roles/apply-role.sh), `apply-role.sh` |
+| [`deploy/qemu/`](deploy/qemu/README.md) | Local QEMU/KVM [launcher](deploy/qemu/athena) and engagement-disk guide |
+| [`deploy/proxmox/`](deploy/proxmox/README.md) | Template [import helper](deploy/proxmox/import-template.sh) and Proxmox deployment notes |
+| [`llm-gateway/`](llm-gateway/README.md) | Modular OpenAI-compatible gateway [config example](llm-gateway/gateway.example.yaml) and notes |
+| [`orchestrator/`](orchestrator/README.md) | CLI-first control plane design and [`foundry-ctl`](orchestrator/foundry-ctl) stub |
+| [`holocron/`](holocron/architecture.md) | Dedicated project documentation: [architecture](holocron/architecture.md), [operations](holocron/operations.md), [data isolation](holocron/data-isolation.md), [roles and models](holocron/role-models.md), [changelog](holocron/changelog.md) |
 
 ## Quickstart (local QEMU/KVM)
 
 1. Build or import the golden image `ct-00-golden.qcow2` and clone role images
-   (see `deploy/qemu/README.md`).
+   (see [`deploy/qemu/README.md`](deploy/qemu/README.md)).
 2. Copy `nix/` into the guest (e.g. `/tmp/nix`) and apply a role as root:
    ```sh
    sudo bash /tmp/nix/roles/apply-role.sh ig-11     # or hk-00 / ig-00
@@ -128,4 +216,5 @@ holocron/          dedicated project documentation
 Initial scaffold. Role modules `hk-00`, `ig-00`, `ig-11` and the runner module are carried
 over from the prototype build; `id`, `fx`, `r5`, `kx` and `tk` roles are planned.
 The gateway and orchestrator are design stubs plus a minimal CLI.
-Role catalog with Athena OS role names, model mapping and custom-role schema added 2026-12-24 (see `holocron/role-models.md`).
+Role catalog with Athena OS role names, model mapping and custom-role schema added 2026-12-24 (see [holocron/role-models.md](holocron/role-models.md)).
+Architecture and workflow diagrams refreshed 2026-12-24 (see [holocron/changelog.md](holocron/changelog.md)).

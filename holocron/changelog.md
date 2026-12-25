@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-24 - Design docs and diagrams refresh
+
+- Refreshed the ASCII and Mermaid architecture diagrams in [`README.md`](../README.md) to show
+  the planned admin control plane / portal and its role catalog (`config/roles.yaml`, built-in
+  Athena OS roles plus custom roles), Tasker and QA/reporting, the Athena OS role-based runners
+  (`hk-##`, `ig-##` / `ig-11`, `id-##`, `fx-##`, `kx-##`, `tk-###`, and air-gapped `r5-##`),
+  the LLM gateway (`runner-<role>`, `runner-fast` fallback, `tasker-reasoning`, `qa-report`)
+  and L1 / L2 / promotion gate / L3 storage.
+- Added an engagement and runner workflow diagram to [`README.md`](../README.md), covering the
+  `human`, `assist` and `bot` modes and the promotion gate, and turned repository paths into
+  links.
+- Added Mermaid diagrams to [architecture.md](architecture.md) (components and control plane),
+  [operations.md](operations.md) (end-to-end engagement sequence),
+  [data-isolation.md](data-isolation.md) (L1 to L2 to L3 with the air-gapped `r5-##` boundary)
+  and [role-models.md](role-models.md) (gateway role routing).
+- Removed a duplicated heading in this changelog.
+
 ## 2026-12-24 - DeepSeek-V4.1-Flash-1214 pulled from the dedicated local slot
 
 - Set `dedicated_local` to `null` for every role and the control-plane aliases in
@@ -23,8 +40,6 @@
 - Replaced the earlier per-role gateway aliases with `runner-<role id>` aliases and updated
   role key placeholders and `runner-fast` fallbacks in `llm-gateway/gateway.example.yaml`.
 - Rewrote [role-models.md](role-models.md) for the Athena OS roles.
-
-## 2026-12-24 - Security roles and model mapping
 
 ## 2026-12-24 - Security roles and model mapping
 

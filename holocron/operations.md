@@ -52,3 +52,49 @@ the current mode and `runner-mode --reset` returns to the default (`human`).
    - Disposable instances: destroy the VM; keep the encrypted disk.
    - `ig-11`: roll back to the clean post-activation snapshot.
    - Archive or lock the engagement dataset after reporting.
+
+## Engagement workflow
+
+```mermaid
+sequenceDiagram
+  actor Op as Operator
+  participant Portal as Admin portal planned
+  participant Tasker as Tasker
+  participant Runner as Role runner
+  participant GW as LLM gateway
+  participant QA as QA and reporting
+  participant Store as Engagement storage
+
+  Op->>Portal: Select built-in or custom roles
+  Portal-->>Tasker: Role catalog with prefix and alias
+  Op->>Store: Provision engagement LUKS disk, L1
+  Op->>Runner: Start assigned droid and attach the disk
+  Op->>Tasker: Submit engagement objectives
+  Tasker->>GW: Plan with tasker-reasoning
+  Tasker->>Runner: Dispatch scoped task over SSH
+  alt human mode
+    Op->>Runner: Work by hand, runner bot idle
+  else assist mode
+    Op->>Runner: Drive tools, runner-assist helps
+    Runner->>GW: runner-role, or runner-fast fallback
+  else bot mode
+    Runner->>GW: runner-role, or runner-fast fallback
+    Runner->>Runner: runner-exec writes structured artifacts
+  end
+  Runner->>Store: Artifacts stay on the L1 disk
+  Tasker->>Runner: foundry-ctl collect
+  Tasker->>Store: Stage artifacts in L2 under the role prefix
+  QA->>Store: Review L2 evidence and scope
+  QA->>GW: Review with qa-report
+  alt approved
+    QA->>Store: Promote findings to L3 deliverables
+  else rework
+    QA->>Tasker: Return findings for another pass
+  end
+  Op->>Runner: Teardown, unmount, detach disk
+  Op->>Store: Lock and archive the engagement dataset
+```
+
+The `r5-##` malware runner stays air-gapped: it is not dispatched over the network and has
+no model access by default. Its exported analysis is moved by the operator (see
+[data-isolation.md](data-isolation.md)).

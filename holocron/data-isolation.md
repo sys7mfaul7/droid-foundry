@@ -33,3 +33,32 @@ Engagement data is isolated per engagement and per security role through three l
 - Never copy one engagement's data onto another engagement's disk.
 - Never commit engagement data, disk images, keys or environment files (see `.gitignore`).
 - Keep passphrases and credentials in a password manager, not in the repository.
+
+## Isolation flow
+
+```mermaid
+flowchart LR
+  subgraph RUN["Role runners"]
+    RN["Networked role runners<br/>hk, ig, ig-11, id, fx, kx, tk"]
+    R5["r5-## malware runner<br/>air-gapped boundary<br/>no network, no model access"]
+  end
+  subgraph L1["L1: per-engagement LUKS disks"]
+    D1["Engagement disk<br/>/mnt/engagement"]
+    D5["r5 analysis disk<br/>stays inside the air gap"]
+  end
+  subgraph L2["L2: role-isolated artifact store"]
+    P1["eng-id / role prefix<br/>scoped write credential"]
+  end
+  GATE{"Promotion gate<br/>operator or QA / reporting"}
+  L3["L3: deliverables"]
+  RN -->|"writes engagement data"| D1
+  R5 -->|"writes only locally"| D5
+  D1 -->|"foundry-ctl collect"| P1
+  D5 -.->|"operator exports reviewed analysis only"| P1
+  P1 --> GATE
+  GATE -->|"approved"| L3
+  GATE -->|"rejected or rework"| P1
+```
+
+The air-gapped `r5-##` boundary has no path to the gateway or the artifact store. Only
+analysis the operator has reviewed leaves it, and detonated samples never do.

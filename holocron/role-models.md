@@ -98,3 +98,29 @@ default, and any role alias a deployment does not define falls back to `runner-f
   operator explicitly connects to the gateway; detonated samples never get model or network access.
 - `dos` is strictly scoped: only explicitly authorized targets, within agreed limits.
 - Hosted models are used only when the engagement policy allows data to leave the lab.
+
+## Gateway role routing
+
+```mermaid
+flowchart TD
+  RUN["Role runner"] --> ALIAS["Request runner-role"]
+  MAL["r5-## malware runner<br/>air-gapped, no model access by default"]
+  ANA["Isolated analysis host<br/>connected by the operator"]
+  ALIAS --> DEF{"Role alias defined<br/>in this deployment?"}
+  DEF -->|"yes"| POL{"Engagement policy"}
+  DEF -->|"no"| FAST["runner-fast fallback"]
+  FAST --> POL
+  POL -->|"local only"| E["Everyday local<br/>Gemma 4 26B"]
+  POL -->|"data may leave the lab"| HO["Optional hosted models"]
+  E -->|"primary host unavailable"| SEC["Secondary local fallback<br/>Dolphin3.0-Mistral-24B"]
+  DED["Dedicated local: unset for now"]
+  MAL -.->|"no gateway path"| ANA
+  ANA -.->|"runner-malware, operator approved"| ALIAS
+  TASK["Tasker"] --> TR["tasker-reasoning"]
+  QA["QA / reporting"] --> QR["qa-report"]
+  TR --> E
+  QR --> E
+```
+
+Custom roles added through the planned admin portal get a `runner-<custom id>` alias the
+same way and fall back to `runner-fast` when the deployment does not define it.
