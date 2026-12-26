@@ -2,9 +2,8 @@ use crate::error::{CpError, Result};
 use crate::validate::require_id;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-const DROID_PREFIXES: &[&str] = &["hk", "ig", "ig-11", "id", "fx", "r5", "kx", "tk"];
 const NETWORK_POLICIES: &[&str] = &[
     "segmented",
     "internet-recon",
@@ -92,19 +91,35 @@ impl RoleCatalog {
 }
 
 pub fn load_catalog(path: &Path) -> Result<RoleCatalog> {
+    let prefixes = crate::naming::prefixes_near_catalog(path)?;
+    load_catalog_with_prefixes(path, &prefixes)
+}
+
+pub fn load_catalog_with_prefixes(path: &Path, prefixes: &[String]) -> Result<RoleCatalog> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         CpError::not_found(format!("cannot read role catalog {}: {e}", path.display()))
     })?;
-    parse_catalog(&text)
+    parse_catalog_with_prefixes(&text, prefixes)
 }
 
 pub fn parse_catalog(text: &str) -> Result<RoleCatalog> {
+    let prefixes = crate::naming::prefixes_near_catalog(Path::new("config/roles.example.yaml"))
+        .or_else(|_| {
+            crate::naming::load_naming(
+                &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/naming.example.yaml"),
+            )
+            .map(|n| n.role_prefixes)
+        })?;
+    parse_catalog_with_prefixes(text, &prefixes)
+}
+
+pub fn parse_catalog_with_prefixes(text: &str, prefixes: &[String]) -> Result<RoleCatalog> {
     let catalog: RoleCatalog = serde_yaml::from_str(text)?;
-    validate_catalog(&catalog)?;
+    validate_catalog(&catalog, prefixes)?;
     Ok(catalog)
 }
 
-pub fn validate_catalog(catalog: &RoleCatalog) -> Result<()> {
+pub fn validate_catalog(catalog: &RoleCatalog, prefixes: &[String]) -> Result<()> {
     if catalog.schema_version != 1 {
         return Err(CpError::validation(format!(
             "unsupported role schema_version {}",
@@ -113,7 +128,7 @@ pub fn validate_catalog(catalog: &RoleCatalog) -> Result<()> {
     }
     let mut seen = std::collections::BTreeSet::new();
     for role in catalog.all_roles() {
-        validate_role(role)?;
+        validate_role(role, prefixes)?;
         if !seen.insert(role.id.clone()) {
             return Err(CpError::validation(format!(
                 "duplicate role id: {}",
@@ -146,7 +161,7 @@ pub fn validate_catalog(catalog: &RoleCatalog) -> Result<()> {
     Ok(())
 }
 
-pub fn validate_role(role: &Role) -> Result<()> {
+pub fn validate_role(role: &Role, prefixes: &[String]) -> Result<()> {
     require_id("role id", &role.id)?;
     if role.display_name.trim().is_empty() {
         return Err(CpError::validation("display_name is required"));
@@ -156,16 +171,16 @@ pub fn validate_role(role: &Role) -> Result<()> {
             "source must be athena-nix or custom",
         ));
     }
-    if !DROID_PREFIXES.contains(&role.droid_prefix.as_str()) {
+    if !prefixes.iter().any(|p| p == &role.droid_prefix) {
         return Err(CpError::validation(format!(
-            "droid_prefix must be one of: {}",
-            DROID_PREFIXES.join(", ")
+            "droid_prefix must be one of the prefixes in config/naming.yaml: {}",
+            prefixes.join(", ")
         )));
     }
     if let Some(alt) = &role.alternate_prefix {
-        if !DROID_PREFIXES.contains(&alt.as_str()) {
+        if !prefixes.iter().any(|p| p == alt) {
             return Err(CpError::validation(format!(
-                "alternate_prefix {alt} is not a known droid prefix"
+                "alternate_prefix {alt} is not a prefix in the naming config"
             )));
         }
     }
@@ -186,7 +201,16 @@ pub fn validate_role(role: &Role) -> Result<()> {
 }
 
 pub fn save_catalog(path: &Path, catalog: &RoleCatalog) -> Result<()> {
-    validate_catalog(catalog)?;
+    let prefixes = crate::naming::prefixes_near_catalog(path)?;
+    save_catalog_with_prefixes(path, catalog, &prefixes)
+}
+
+pub fn save_catalog_with_prefixes(
+    path: &Path,
+    catalog: &RoleCatalog,
+    prefixes: &[String],
+) -> Result<()> {
+    validate_catalog(catalog, prefixes)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -196,7 +220,11 @@ pub fn save_catalog(path: &Path, catalog: &RoleCatalog) -> Result<()> {
     Ok(())
 }
 
-pub fn upsert_custom_role(catalog: &mut RoleCatalog, mut role: Role) -> Result<()> {
+pub fn upsert_custom_role(
+    catalog: &mut RoleCatalog,
+    mut role: Role,
+    prefixes: &[String],
+) -> Result<()> {
     require_id("role id", &role.id)?;
     if catalog.roles.iter().any(|r| r.id == role.id) {
         return Err(CpError::conflict_role(&role.id));
@@ -206,13 +234,13 @@ pub fn upsert_custom_role(catalog: &mut RoleCatalog, mut role: Role) -> Result<(
     if role.model_alias.is_empty() {
         role.model_alias = format!("runner-{}", role.id);
     }
-    validate_role(&role)?;
+    validate_role(&role, prefixes)?;
     if let Some(existing) = catalog.custom_roles.iter_mut().find(|r| r.id == role.id) {
         *existing = role;
     } else {
         catalog.custom_roles.push(role);
     }
-    validate_catalog(catalog)
+    validate_catalog(catalog, prefixes)
 }
 
 pub fn delete_custom_role(catalog: &mut RoleCatalog, id: &str) -> Result<()> {
@@ -247,6 +275,14 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/roles.example.yaml")
     }
 
+    fn example_prefixes() -> Vec<String> {
+        crate::naming::load_naming(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/naming.example.yaml"),
+        )
+        .unwrap()
+        .role_prefixes
+    }
+
     #[test]
     fn loads_example_catalog() {
         let catalog = load_catalog(&example_path()).unwrap();
@@ -262,8 +298,8 @@ mod tests {
         let mut catalog = load_catalog(&example_path()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("roles.yaml");
-        save_catalog(&path, &catalog).unwrap();
-        let loaded = load_catalog(&path).unwrap();
+        save_catalog_with_prefixes(&path, &catalog, &example_prefixes()).unwrap();
+        let loaded = load_catalog_with_prefixes(&path, &example_prefixes()).unwrap();
         assert_eq!(loaded.roles.len(), catalog.roles.len());
 
         let role = Role {
@@ -289,9 +325,9 @@ mod tests {
             allowed_tools: vec![],
             enabled: true,
         };
-        upsert_custom_role(&mut catalog, role).unwrap();
+        upsert_custom_role(&mut catalog, role, &example_prefixes()).unwrap();
         assert!(catalog.find("lab-notes").is_some());
-        save_catalog(&path, &catalog).unwrap();
+        save_catalog_with_prefixes(&path, &catalog, &example_prefixes()).unwrap();
         delete_custom_role(&mut catalog, "lab-notes").unwrap();
         assert!(catalog.find("lab-notes").is_none());
         assert!(delete_custom_role(&mut catalog, "red").is_err());
@@ -301,6 +337,6 @@ mod tests {
     fn rejects_invalid_prefix() {
         let mut catalog = load_catalog(&example_path()).unwrap();
         catalog.custom_roles[0].droid_prefix = "zz".into();
-        assert!(validate_catalog(&catalog).is_err());
+        assert!(validate_catalog(&catalog, &example_prefixes()).is_err());
     }
 }

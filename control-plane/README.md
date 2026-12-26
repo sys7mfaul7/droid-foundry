@@ -44,6 +44,7 @@ cp orchestrator/runners.example.conf orchestrator/runners.conf   # edit for the 
 | `FOUNDRY_LLM_API_KEY` | Optional gateway API key |
 | `FOUNDRY_BIND` | Listen address (default `127.0.0.1:8787`) |
 | `FOUNDRY_ROOT` | Repository root if the process is not started from the tree |
+| `FOUNDRY_NAMING` | Naming config (default `config/naming.yaml`, else `config/naming.example.yaml`) |
 
 Tasker uses alias `tasker-reasoning` (fallback `local`). QA / reporting uses `qa-report` (fallback `local`).
 L3 promotion writes `engagements/<engagement>/deliverables/report.md` and `qa-review.json` only after a QA `approved` verdict and explicit operator confirmation.

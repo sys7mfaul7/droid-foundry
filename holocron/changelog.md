@@ -17,6 +17,11 @@
   implements the L2 to L3 promotion gate (`engagements/<engagement>/deliverables/`).
 - Role catalog reads `config/roles.yaml` (falling back to `config/roles.example.yaml`) and
   can create, update and delete custom roles.
+- Runner prefixes stay configurable through `config/naming.yaml` (falling back to
+  `config/naming.example.yaml`); the control plane validates role `droid_prefix` values
+  against that naming config rather than a hardcoded prefix list.
+- Repository licensed under Apache-2.0 (`LICENSE`, copyright `sys7mfaul7`). README includes
+  an Authorized Use disclaimer for authorized security testing and isolated labs.
 
 ## 2026-12-24 - Design docs and diagrams refresh
 

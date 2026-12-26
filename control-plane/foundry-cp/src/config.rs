@@ -9,6 +9,7 @@ pub struct Config {
     pub inventory_path: PathBuf,
     pub roles_path: PathBuf,
     pub roles_write_path: PathBuf,
+    pub naming_path: PathBuf,
     pub collect_dir: PathBuf,
     pub engagement: String,
     pub ssh_key: Option<PathBuf>,
@@ -46,6 +47,7 @@ impl Config {
         } else {
             repo_root.join("config/roles.example.yaml")
         };
+        let naming_path = crate::naming::resolve_naming_path(&repo_root);
 
         let collect_dir = env::var("FOUNDRY_COLLECT_DIR")
             .ok()
@@ -106,6 +108,7 @@ impl Config {
             inventory_path,
             roles_path,
             roles_write_path,
+            naming_path,
             collect_dir,
             engagement,
             ssh_key,

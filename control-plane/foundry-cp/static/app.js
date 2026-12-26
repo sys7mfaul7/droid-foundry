@@ -260,6 +260,11 @@ $("download-artifact").onclick = () => {
 };
 
 async function loadRoles() {
+  try {
+    const naming = await api("/api/naming");
+    const select = $("role-prefix");
+    select.innerHTML = (naming.prefixes || []).map((p) => `<option>${escapeHtml(p)}</option>`).join("");
+  } catch { /* keep the current prefix list if naming cannot be loaded */ }
   const cat = await api("/api/roles");
   const rows = [...(cat.roles||[]), ...(cat.custom_roles||[])];
   $("roles-list").innerHTML = rows.map((r) =>

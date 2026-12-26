@@ -145,6 +145,20 @@ async fn roles_catalog_endpoint() {
 }
 
 #[tokio::test]
+async fn naming_prefixes_come_from_config() {
+    let app = router(test_state());
+    let res = app
+        .oneshot(Request::builder().uri("/api/naming").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let v = body_json(res).await;
+    let prefixes = v["prefixes"].as_array().unwrap();
+    assert!(prefixes.iter().any(|p| p == "hk"));
+    assert!(prefixes.iter().any(|p| p == "ig-11"));
+}
+
+#[tokio::test]
 async fn tasker_plan_uses_mock_llm() {
     let app = router(test_state());
     let res = app

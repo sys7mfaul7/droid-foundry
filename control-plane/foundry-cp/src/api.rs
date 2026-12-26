@@ -3,6 +3,7 @@ use crate::error::{CpError, Result};
 use crate::events;
 use crate::inventory::{self, Runner};
 use crate::jobs::JobSnapshot;
+use crate::naming;
 use crate::qa::{self, QaReviewRecord};
 use crate::qemu::{self, VmStatus};
 use crate::roles::{self, Role, RoleCatalog};
@@ -60,6 +61,7 @@ pub fn router(state: AppState) -> Router {
             "/api/engagements/{eid}/runs/{runner}/{run_id}/download/{name}",
             get(download_artifact),
         )
+        .route("/api/naming", get(get_naming))
         .route("/api/roles", get(get_roles).post(create_role))
         .route("/api/roles/{id}", axum::routing::put(update_role).delete(delete_role))
         .route("/api/tasker/plan", post(tasker_plan))
@@ -113,6 +115,7 @@ async fn api_config(State(state): State<AppState>) -> Json<Value> {
         "engagement": state.config.engagement,
         "inventory": state.config.inventory_path,
         "roles": state.config.roles_path,
+        "naming": state.config.naming_path,
         "collect_dir": state.config.collect_dir,
         "llm_base_url": state.config.llm_base_url,
         "bind": state.config.bind,
@@ -323,14 +326,32 @@ async fn download_artifact(
     Ok(resp)
 }
 
+fn naming_prefixes(state: &AppState) -> Result<Vec<String>> {
+    Ok(naming::load_naming(&state.config.naming_path)?.role_prefixes)
+}
+
+async fn get_naming(State(state): State<AppState>) -> Result<Json<Value>> {
+    let naming = naming::load_naming(&state.config.naming_path)?;
+    Ok(Json(json!({
+        "theme": naming.theme,
+        "prefixes": naming.role_prefixes,
+        "path": naming.path,
+    })))
+}
+
 async fn get_roles(State(state): State<AppState>) -> Result<Json<RoleCatalog>> {
-    Ok(Json(roles::load_catalog(&state.config.roles_path)?))
+    let prefixes = naming_prefixes(&state)?;
+    Ok(Json(roles::load_catalog_with_prefixes(
+        &state.config.roles_path,
+        &prefixes,
+    )?))
 }
 
 async fn create_role(State(state): State<AppState>, Json(role): Json<Role>) -> Result<Json<RoleCatalog>> {
-    let mut catalog = roles::load_catalog(&state.config.roles_path)?;
-    roles::upsert_custom_role(&mut catalog, role)?;
-    roles::save_catalog(&state.config.roles_write_path, &catalog)?;
+    let prefixes = naming_prefixes(&state)?;
+    let mut catalog = roles::load_catalog_with_prefixes(&state.config.roles_path, &prefixes)?;
+    roles::upsert_custom_role(&mut catalog, role, &prefixes)?;
+    roles::save_catalog_with_prefixes(&state.config.roles_write_path, &catalog, &prefixes)?;
     Ok(Json(catalog))
 }
 
@@ -341,14 +362,15 @@ async fn update_role(
 ) -> Result<Json<RoleCatalog>> {
     require_id("role id", &id)?;
     role.id = id;
-    let mut catalog = roles::load_catalog(&state.config.roles_path)?;
+    let prefixes = naming_prefixes(&state)?;
+    let mut catalog = roles::load_catalog_with_prefixes(&state.config.roles_path, &prefixes)?;
     if catalog.roles.iter().any(|r| r.id == role.id) {
         return Err(CpError::validation(
             "built-in roles are edited by copying config/roles.yaml and changing enabled/parameters there",
         ));
     }
-    roles::upsert_custom_role(&mut catalog, role)?;
-    roles::save_catalog(&state.config.roles_write_path, &catalog)?;
+    roles::upsert_custom_role(&mut catalog, role, &prefixes)?;
+    roles::save_catalog_with_prefixes(&state.config.roles_write_path, &catalog, &prefixes)?;
     Ok(Json(catalog))
 }
 
@@ -356,9 +378,10 @@ async fn delete_role(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<RoleCatalog>> {
-    let mut catalog = roles::load_catalog(&state.config.roles_path)?;
+    let prefixes = naming_prefixes(&state)?;
+    let mut catalog = roles::load_catalog_with_prefixes(&state.config.roles_path, &prefixes)?;
     roles::delete_custom_role(&mut catalog, &id)?;
-    roles::save_catalog(&state.config.roles_write_path, &catalog)?;
+    roles::save_catalog_with_prefixes(&state.config.roles_write_path, &catalog, &prefixes)?;
     Ok(Json(catalog))
 }
 

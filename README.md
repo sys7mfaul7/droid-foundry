@@ -9,6 +9,13 @@ documentation ([holocron/](holocron/)).
 Every droid can be driven by a **human**, a **human + bot assistant**, or a **bot** directed by
 an operator or a tasker bot. Engagement data is isolated per engagement and per role.
 
+## Authorized Use
+
+droid-foundry is intended for **authorized security testing** and **isolated lab environments**
+only. Use it solely against systems you own or have explicit written permission to assess,
+within the declared engagement scope. Do not use this project for unauthorized access,
+disruption, or any activity that violates applicable law or the rules of the target environment.
+
 ## Architecture
 
 ```
@@ -228,3 +235,7 @@ reporting loop (`qa-report`) with the L2 to L3 promotion gate.
 Role catalog with Athena OS role names, model mapping and custom-role schema added 2026-12-24 (see [holocron/role-models.md](holocron/role-models.md)).
 Architecture and workflow diagrams refreshed 2026-12-24 (see [holocron/changelog.md](holocron/changelog.md)).
 Control plane v1 added 2026-12-26 (see [holocron/changelog.md](holocron/changelog.md)).
+
+## License
+
+Copyright 2026 sys7mfaul7. Licensed under the [Apache License, Version 2.0](LICENSE).

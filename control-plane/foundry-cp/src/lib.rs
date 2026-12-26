@@ -6,6 +6,7 @@ pub mod events;
 pub mod inventory;
 pub mod jobs;
 pub mod llm;
+pub mod naming;
 pub mod qa;
 pub mod qemu;
 pub mod roles;
