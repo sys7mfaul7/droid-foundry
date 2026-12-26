@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>droid-foundry Fleet Control Plane</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⬡</span>
+      <div>
+        <div class="brand-name">droid-foundry</div>
+        <div class="brand-sub">FLEET CONTROL PLANE</div>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span id="health-pill" class="pill ok">SYS-OK</span>
+      <span id="clock" class="clock">--:--:-- UTC</span>
+    </div>
+  </header>
+  <div class="shell">
+    <nav class="sidebar">
+      <button class="nav-item active" data-view="fleet">Fleet</button>
+      <button class="nav-item" data-view="dispatch">Dispatch</button>
+      <button class="nav-item" data-view="runs">Live Runs</button>
+      <button class="nav-item" data-view="reports">Reports</button>
+      <button class="nav-item" data-view="roles">Roles</button>
+      <button class="nav-item" data-view="tasker">Tasker</button>
+      <button class="nav-item" data-view="qa">QA / Reports</button>
+      <div class="sidebar-foot">control-plane v0.1.0</div>
+    </nav>
+    <main>
+      <section id="view-fleet" class="view active">
+        <div id="fleet-cards" class="fleet-grid"></div>
+        <div class="workspace">
+          <div class="pane">
+            <div class="pane-head">
+              <span>LIVE ACTIVITY STREAM</span>
+              <span class="live-dot">REAL-TIME</span>
+              <button id="clear-stream" class="ghost">CLEAR STREAM</button>
+            </div>
+            <div id="activity" class="pane-body mono"></div>
+            <div class="pane-foot">Parsed tool calls · Structured output · No raw JSON</div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span>SECURITY FINDINGS REPORT</span>
+              <button id="export-report" class="ghost">EXPORT REPORT</button>
+            </div>
+            <div id="fleet-report" class="pane-body markdown"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-dispatch" class="view">
+        <div class="pane">
+          <div class="pane-head"><span>DISPATCH SCOPED TASK</span></div>
+          <form id="dispatch-form" class="form">
+            <label>Runner <select id="dispatch-runner"></select></label>
+            <label>Engagement ID <input id="dispatch-engagement" value="default" /></label>
+            <label>Scoped task prompt
+              <textarea id="dispatch-task" rows="8" placeholder="Objective, in-scope targets, constraints"></textarea>
+            </label>
+            <button type="submit" class="primary">DISPATCH</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="view-runs" class="view">
+        <div class="workspace">
+          <div class="pane">
+            <div class="pane-head"><span>LIVE RUN MONITOR</span></div>
+            <div id="run-list" class="pane-body"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span>PARSED EVENT TIMELINE</span></div>
+            <div id="run-events" class="pane-body mono"></div>
+            <div id="run-stats" class="pane-foot"></div>
+          </div>
+        </div>
+        <div class="pane" style="margin-top:12px">
+          <div class="pane-head"><span>LIVE REPORT</span></div>
+          <div id="run-report" class="pane-body markdown"></div>
+        </div>
+      </section>
+
+      <section id="view-reports" class="view">
+        <div class="workspace">
+          <div class="pane">
+            <div class="pane-head"><span>COLLECTED L2 ARTIFACTS</span></div>
+            <div class="form-row">
+              <input id="collect-runner" placeholder="runner name" />
+              <input id="collect-engagement" placeholder="engagement" value="default" />
+              <button id="collect-btn" class="primary">COLLECT</button>
+            </div>
+            <div id="artifact-tree" class="pane-body"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span>ARTIFACT VIEWER</span>
+              <button id="download-artifact" class="ghost">DOWNLOAD</button>
+            </div>
+            <div id="artifact-view" class="pane-body markdown"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-roles" class="view">
+        <div class="workspace">
+          <div class="pane">
+            <div class="pane-head"><span>ROLE CATALOG</span></div>
+            <div id="roles-list" class="pane-body"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span>CUSTOM ROLE</span></div>
+            <form id="role-form" class="form">
+              <label>ID <input id="role-id" required /></label>
+              <label>Display name <input id="role-name" required /></label>
+              <label>Droid prefix
+                <select id="role-prefix"></select>
+              </label>
+              <label>Scope <textarea id="role-scope" rows="3"></textarea></label>
+              <label>Network policy
+                <select id="role-net">
+                  <option>segmented</option><option>internet-recon</option>
+                  <option>management</option><option>isolated-evidence</option>
+                  <option>none</option><option>scoped-target-only</option>
+                  <option>lab-only</option>
+                </select>
+              </label>
+              <button type="submit" class="primary">SAVE CUSTOM ROLE</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-tasker" class="view">
+        <div class="pane">
+          <div class="pane-head"><span>TASKER</span></div>
+          <form id="tasker-form" class="form">
+            <label>Engagement ID <input id="tasker-engagement" value="default" /></label>
+            <label>Objective <textarea id="tasker-objective" rows="3"></textarea></label>
+            <label>In-scope targets (comma separated) <input id="tasker-targets" /></label>
+            <label>Constraints <textarea id="tasker-constraints" rows="2"></textarea></label>
+            <label class="check"><input type="checkbox" id="tasker-auto" /> Autonomous multi-step loop</label>
+            <label>Max iterations <input id="tasker-max" type="number" value="3" min="1" max="12" /></label>
+            <button type="submit" class="primary">PLAN</button>
+            <button type="button" id="tasker-stop" class="ghost">STOP</button>
+          </form>
+          <div id="tasker-plan" class="pane-body"></div>
+          <button id="tasker-dispatch" class="primary">DISPATCH APPROVED TASKS</button>
+          <div id="tasker-events" class="pane-body mono"></div>
+        </div>
+      </section>
+
+      <section id="view-qa" class="view">
+        <div class="workspace">
+          <div class="pane">
+            <div class="pane-head"><span>QA / REPORTING</span></div>
+            <div class="form-row">
+              <input id="qa-engagement" value="default" />
+              <button id="qa-review" class="primary">REVIEW L2</button>
+              <button id="qa-promote" class="primary">PROMOTE TO L3</button>
+            </div>
+            <div id="qa-verdict" class="pane-body"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span>L3 DELIVERABLE</span>
+              <button id="qa-export" class="ghost">EXPORT REPORT</button>
+            </div>
+            <div id="qa-report" class="pane-body markdown"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

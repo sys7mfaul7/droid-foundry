@@ -9,12 +9,19 @@ documentation ([holocron/](holocron/)).
 Every droid can be driven by a **human**, a **human + bot assistant**, or a **bot** directed by
 an operator or a tasker bot. Engagement data is isolated per engagement and per role.
 
+## Authorized Use
+
+droid-foundry is intended for **authorized security testing** and **isolated lab environments**
+only. Use it solely against systems you own or have explicit written permission to assess,
+within the declared engagement scope. Do not use this project for unauthorized access,
+disruption, or any activity that violates applicable law or the rules of the target environment.
+
 ## Architecture
 
 ```
                           +--------------------------------------------+
    Human operator  <--->  | Control plane                              |
-   (CLI-first)            |  admin portal (planned)                    |
+   (CLI / portal / TUI)   |  admin portal (foundry-cp v1)              |
                           |    config/roles.yaml: built-in + custom    |
                           |  tasker (tasker-reasoning)                 |
                           |  QA/reporting (qa-report)                  |
@@ -106,8 +113,8 @@ flowchart TB
   L2 -->|"collect / review"| Q
 ```
 
-- **Control plane** (tasker + QA/reporting, plus the planned admin portal) never runs inside a
-  target-facing runner VM. The portal manages the deployment role catalog
+- **Control plane** (tasker + QA/reporting, plus the v1 admin portal in `control-plane/`) never
+  runs inside a target-facing runner VM. The portal manages the deployment role catalog
   [`config/roles.yaml`](config/roles.example.yaml) (built-in Athena OS roles and custom roles).
 - **Execution plane** runners are role-scoped and stateless on the OS disk; engagement data
   lives on attached encrypted disks. The `r5-##` malware runner stays air-gapped.
@@ -192,6 +199,7 @@ Switch or show the mode inside a guest with `runner-mode [human|assist|bot]`.
 | [`deploy/proxmox/`](deploy/proxmox/README.md) | Template [import helper](deploy/proxmox/import-template.sh) and Proxmox deployment notes |
 | [`llm-gateway/`](llm-gateway/README.md) | Modular OpenAI-compatible gateway [config example](llm-gateway/gateway.example.yaml) and notes |
 | [`orchestrator/`](orchestrator/README.md) | CLI-first control plane design and [`foundry-ctl`](orchestrator/foundry-ctl) stub |
+| [`control-plane/`](control-plane/README.md) | v1 Rust control plane: Axum daemon, embedded Web Portal, Ratatui TUI, Tasker and QA loops |
 | [`holocron/`](holocron/architecture.md) | Dedicated project documentation: [architecture](holocron/architecture.md), [operations](holocron/operations.md), [data isolation](holocron/data-isolation.md), [roles and models](holocron/role-models.md), [changelog](holocron/changelog.md) |
 
 ## Quickstart (local QEMU/KVM)
@@ -210,11 +218,24 @@ Switch or show the mode inside a guest with `runner-mode [human|assist|bot]`.
    ```
 4. Inside the guest: `runner-llm-test`, then `runner-mode assist` or `runner-mode bot`.
 5. From the control host: `orchestrator/foundry-ctl status`, `dispatch`, `collect`.
+6. Optional v1 portal / TUI (see [`control-plane/README.md`](control-plane/README.md)):
+   ```sh
+   cd control-plane && cargo build --release
+   ./target/release/foundry-cp serve          # http://127.0.0.1:8787
+   ./target/release/foundry-cp tui            # Ratatui console against the local API
+   ```
 
 ## Status
 
 Initial scaffold. Role modules `hk-00`, `ig-00`, `ig-11` and the runner module are carried
 over from the prototype build; `id`, `fx`, `r5`, `kx` and `tk` roles are planned.
-The gateway and orchestrator are design stubs plus a minimal CLI.
+The gateway remains a design stub. The v1 control plane (`control-plane/`) adds an Axum
+daemon, embedded Web Portal, Ratatui TUI, Tasker loop (`tasker-reasoning`) and QA /
+reporting loop (`qa-report`) with the L2 to L3 promotion gate.
 Role catalog with Athena OS role names, model mapping and custom-role schema added 2026-12-24 (see [holocron/role-models.md](holocron/role-models.md)).
 Architecture and workflow diagrams refreshed 2026-12-24 (see [holocron/changelog.md](holocron/changelog.md)).
+Control plane v1 added 2026-12-26 (see [holocron/changelog.md](holocron/changelog.md)).
+
+## License
+
+Copyright 2026 sys7mfaul7. Licensed under the [Apache License, Version 2.0](LICENSE).
