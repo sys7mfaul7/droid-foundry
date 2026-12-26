@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-26 - Control plane v1
+
+- Added the Rust workspace in [`control-plane/`](../control-plane/README.md): a single
+  `foundry-cp` binary with `serve` (Axum HTTP/SSE daemon, default `127.0.0.1:8787`) and
+  `tui` (Ratatui console).
+- The daemon reads the existing runner inventory (`FOUNDRY_INVENTORY`, falling back to
+  `orchestrator/runners.conf` then `runners.example.conf`), probes runners over SSH,
+  switches `runner-mode`, dispatches `runner-exec -` with the task on stdin, streams parsed
+  OpenCode `events.jsonl` over SSE, collects artifacts into the `foundry-ctl collect` layout,
+  and starts/stops local QEMU VMs through `deploy/qemu/athena`.
+- Embedded Web Portal (Fleet, Dispatch, Live Runs, Reports, Roles, Tasker, QA) and a
+  Vim-friendly TUI. No Node/npm runtime is required to run the binary.
+- Tasker loop uses gateway alias `tasker-reasoning` (fallback `local`) with staged approval
+  or an autonomous multi-step loop. QA / reporting uses `qa-report` (fallback `local`) and
+  implements the L2 to L3 promotion gate (`engagements/<engagement>/deliverables/`).
+- Role catalog reads `config/roles.yaml` (falling back to `config/roles.example.yaml`) and
+  can create, update and delete custom roles.
+
 ## 2026-12-24 - Design docs and diagrams refresh
 
 - Refreshed the ASCII and Mermaid architecture diagrams in [`README.md`](../README.md) to show

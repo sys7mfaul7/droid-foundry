@@ -17,6 +17,15 @@ engagements/
 runs/
 collected/
 
+# Local deployment copies
+orchestrator/runners.conf
+config/roles.yaml
+config/naming.yaml
+
+# Rust
+target/
+control-plane/target/
+
 # Tooling
 .direnv/
 result

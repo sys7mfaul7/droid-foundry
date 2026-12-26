@@ -16,6 +16,10 @@ segmented networking.
 - Runs on a control host, never inside a target-facing runner VM, so orchestration credentials
   are not exposed to runners.
 - Interface is CLI-first (`orchestrator/foundry-ctl`); no chat platform is required.
+- v1 also ships `control-plane/` (`foundry-cp serve` / `foundry-cp tui`): an Axum daemon,
+  embedded Web Portal and Ratatui TUI that reuse the same inventory, SSH dispatch and
+  collect layout. Tasker and QA / reporting run on the control host and call the LLM
+  gateway aliases `tasker-reasoning` and `qa-report`.
 
 ### Execution plane
 

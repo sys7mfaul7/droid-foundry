@@ -9,8 +9,9 @@ copied or rebuilt here and lives only in this repository.
 | Component | Where it runs | Responsibility |
 |-----------|---------------|----------------|
 | `foundry-ctl` | control host / operator workstation | status, dispatch tasks, collect artifacts |
-| tasker (planned) | control host, never inside a runner | turns objectives into scoped tasks, picks the droid class, dispatches |
-| QA / reporting (planned) | control host | checks evidence and report quality, merges role outputs into deliverables |
+| `foundry-cp` | control host, never inside a runner | v1 HTTP/SSE daemon, Web Portal and TUI (`control-plane/`) |
+| tasker | control host, never inside a runner | turns objectives into scoped tasks, picks the droid class, dispatches (`tasker-reasoning`) |
+| QA / reporting | control host | checks evidence and report quality, merges role outputs into deliverables (`qa-report`) |
 | `runner-exec` | inside each runner | runs a headless OpenCode task, writes structured artifacts |
 
 ## Task flow
@@ -44,6 +45,22 @@ FOUNDRY_ENGAGEMENT=e001 orchestrator/foundry-ctl collect ig-11 all
 ```
 
 Runners can also be addressed directly: `foundry-ctl dispatch opr@<host>:<port> "<task>"`.
+
+## v1 portal and TUI
+
+The Rust control plane in [`control-plane/`](../control-plane/README.md) wraps the same
+inventory, SSH conventions and artifact layout:
+
+```sh
+cd control-plane && cargo test && cargo build --release
+./target/release/foundry-cp serve
+./target/release/foundry-cp tui --api http://127.0.0.1:8787
+```
+
+`foundry-cp serve` binds `127.0.0.1:8787` by default, reads `FOUNDRY_INVENTORY` /
+`FOUNDRY_SSH_KEY` / `FOUNDRY_SSH_OPTS` / `FOUNDRY_ENGAGEMENT` / `FOUNDRY_COLLECT_DIR` /
+`ATHENA_DIR`, parses OpenCode `events.jsonl` into structured SSE events, and exposes
+Tasker (`/api/tasker/*`) and QA (`/api/qa/*`) loops against the LLM gateway.
 
 ## Security notes
 
