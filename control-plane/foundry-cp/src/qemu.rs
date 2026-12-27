@@ -41,7 +41,7 @@ pub fn image_dir(cfg: &Config) -> PathBuf {
 
 pub fn local_status(cfg: &Config, runner: &Runner) -> VmStatus {
     let vm_name = vm_name_for(runner).to_string();
-    if !runner.is_local_qemu() {
+    if !runner.is_local_qemu_with_config(cfg) {
         return VmStatus {
             state: VmState::Remote,
             vm_name,
@@ -102,7 +102,7 @@ async fn invoke(cfg: &Config, runner: &Runner, action: &str) -> Result<VmStatus>
     if action != "run" && action != "stop" && action != "status" {
         return Err(CpError::validation("unsupported VM action"));
     }
-    if !runner.is_local_qemu() {
+    if !runner.is_local_qemu_with_config(cfg) {
         return Err(CpError::Unavailable(
             "VM controls are only available for local QEMU runners on loopback".into(),
         ));
@@ -147,7 +147,8 @@ mod tests {
 
     #[test]
     fn remote_runner_reports_remote() {
-        let cfg = Config::load_from(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+        let cfg =
+            Config::load_from(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
         let runner = Runner {
             name: "hk-01".into(),
             target: "opr@10.0.0.8".into(),
@@ -157,5 +158,30 @@ mod tests {
         };
         let st = local_status(&cfg, &runner);
         assert_eq!(st.state, VmState::Remote);
+    }
+
+    #[test]
+    fn ssh_alias_with_loopback_hostname_is_local() {
+        let dir = tempfile::tempdir().unwrap();
+        let ssh_config = dir.path().join("ssh_config");
+        std::fs::write(
+            &ssh_config,
+            "Host lab-runner\n  HostName 127.0.0.1\n  Port 2226\n",
+        )
+        .unwrap();
+        let mut cfg =
+            Config::load_from(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
+        cfg.ssh_opts = vec!["-F".into(), ssh_config.display().to_string()];
+        let runner = Runner {
+            name: "hk-99-test".into(),
+            target: "lab-runner".into(),
+            port: 2226,
+            role: "red".into(),
+            notes: String::new(),
+        };
+        assert!(!runner.is_local_qemu());
+        assert!(runner.is_local_qemu_with_config(&cfg));
+        let st = local_status(&cfg, &runner);
+        assert_ne!(st.state, VmState::Remote);
     }
 }

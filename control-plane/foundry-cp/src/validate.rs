@@ -79,7 +79,9 @@ pub fn require_remote_runs_path(path: &str) -> Result<()> {
         return Err(CpError::validation("remote runs path must be absolute"));
     }
     if path.contains("..") {
-        return Err(CpError::validation("remote runs path must not contain '..'"));
+        return Err(CpError::validation(
+            "remote runs path must not contain '..'",
+        ));
     }
     if !path
         .chars()
@@ -108,7 +110,17 @@ pub fn require_artifact_name(name: &str) -> Result<&'static str> {
 
 pub fn is_loopback_host(host: &str) -> bool {
     let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
-    matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
+    let host = host.trim();
+    let host = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    host.parse::<std::net::IpAddr>()
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
 }
 
 pub fn sanitize_ssh_opts(raw: &str) -> Result<Vec<String>> {
@@ -117,10 +129,12 @@ pub fn sanitize_ssh_opts(raw: &str) -> Result<Vec<String>> {
         if tok.is_empty() {
             continue;
         }
-        if tok
-            .chars()
-            .any(|c| matches!(c, ';' | '|' | '&' | '$' | '`' | '\n' | '\r' | '<' | '>' | '(' | ')'))
-        {
+        if tok.chars().any(|c| {
+            matches!(
+                c,
+                ';' | '|' | '&' | '$' | '`' | '\n' | '\r' | '<' | '>' | '(' | ')'
+            )
+        }) {
             return Err(CpError::validation(
                 "FOUNDRY_SSH_OPTS contains disallowed characters",
             ));
@@ -180,6 +194,19 @@ mod tests {
         assert!(require_remote_runs_path("/tmp/../etc").is_err());
         assert!(require_artifact_name("report.md").is_ok());
         assert!(require_artifact_name("../secret").is_err());
+    }
+
+    #[test]
+    fn loopback_hosts_include_localhost_and_ipv4_loopback_range() {
+        assert!(is_loopback_host("127.0.0.1"));
+        assert!(is_loopback_host("opr@127.0.0.1"));
+        assert!(is_loopback_host("localhost"));
+        assert!(is_loopback_host("LOCALHOST"));
+        assert!(is_loopback_host("::1"));
+        assert!(is_loopback_host("[::1]"));
+        assert!(is_loopback_host("127.0.0.2"));
+        assert!(!is_loopback_host("10.0.0.8"));
+        assert!(!is_loopback_host("runner-alias"));
     }
 
     #[test]

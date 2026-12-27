@@ -3,7 +3,10 @@ use crate::error::{CpError, Result};
 use crate::inventory::Runner;
 use crate::validate::{require_mode, require_remote_runs_path};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Mutex, OnceLock};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
@@ -15,6 +18,102 @@ pub struct RunnerLiveStatus {
     pub runs_dir: Option<String>,
     pub active_run: Option<String>,
     pub detail: String,
+}
+
+fn hostname_cache() -> &'static Mutex<HashMap<String, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Resolve the inventory SSH host, following OpenSSH config aliases (`Host` / `HostName`).
+pub fn resolved_hostname(cfg: &Config, runner: &Runner) -> String {
+    resolved_hostname_with_config(cfg, runner, None)
+}
+
+pub fn resolved_hostname_with_config(
+    cfg: &Config,
+    runner: &Runner,
+    ssh_config: Option<&Path>,
+) -> String {
+    let literal = runner.host().to_string();
+    if crate::validate::is_loopback_host(&literal) {
+        return literal;
+    }
+    let cache_key = format!(
+        "{}|{}|{}|{}",
+        runner.target,
+        runner.port,
+        cfg.ssh_opts.join(" "),
+        ssh_config
+            .map(|p| p.display().to_string())
+            .unwrap_or_default()
+    );
+    if ssh_config.is_none() {
+        if let Ok(guard) = hostname_cache().lock() {
+            if let Some(hit) = guard.get(&cache_key) {
+                return hit.clone();
+            }
+        }
+    }
+    let resolved = ssh_g_hostname(cfg, runner, ssh_config).unwrap_or_else(|| literal.clone());
+    if ssh_config.is_none() {
+        if let Ok(mut guard) = hostname_cache().lock() {
+            guard.insert(cache_key, resolved.clone());
+        }
+    }
+    resolved
+}
+
+pub fn parse_ssh_g_hostname(stdout: &str) -> Option<String> {
+    stdout.lines().find_map(|line| {
+        let line = line.trim();
+        line.strip_prefix("hostname ")
+            .or_else(|| line.strip_prefix("HostName "))
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+            .map(str::to_string)
+    })
+}
+
+fn ssh_g_hostname(cfg: &Config, runner: &Runner, ssh_config: Option<&Path>) -> Option<String> {
+    crate::validate::require_ssh_target(&runner.target).ok()?;
+    crate::validate::require_port(runner.port).ok()?;
+    let mut cmd = std::process::Command::new("ssh");
+    cmd.arg("-G")
+        .arg("-p")
+        .arg(runner.port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if let Some(path) = ssh_config {
+        cmd.arg("-F").arg(path);
+    } else if let Some(path) = ssh_config_from_opts(&cfg.ssh_opts) {
+        cmd.arg("-F").arg(path);
+    }
+    if let Some(key) = &cfg.ssh_key {
+        cmd.arg("-i").arg(key);
+    }
+    cmd.arg(&runner.target);
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_ssh_g_hostname(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn ssh_config_from_opts(opts: &[String]) -> Option<PathBuf> {
+    let mut iter = opts.iter();
+    while let Some(tok) = iter.next() {
+        if tok == "-F" {
+            return iter.next().map(PathBuf::from);
+        }
+        if let Some(path) = tok.strip_prefix("-F") {
+            if !path.is_empty() {
+                return Some(PathBuf::from(path));
+            }
+        }
+    }
+    None
 }
 
 pub fn ssh_base_args(cfg: &Config, runner: &Runner) -> Result<Vec<String>> {
@@ -57,7 +156,9 @@ async fn run_ssh(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| CpError::Other(format!("failed to spawn ssh: {e}")))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| CpError::Other(format!("failed to spawn ssh: {e}")))?;
     if let Some(data) = stdin_data {
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(data.as_bytes()).await?;
@@ -105,9 +206,18 @@ pub async fn probe_status(cfg: &Config, runner: &Runner) -> RunnerLiveStatus {
 
 pub fn parse_status_output(stdout: &str) -> RunnerLiveStatus {
     let mut lines = stdout.lines();
-    let hostname = lines.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let mode = lines.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let runs_dir = lines.next().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let hostname = lines
+        .next()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let mode = lines
+        .next()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let runs_dir = lines
+        .next()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let active_line = lines.next().unwrap_or("idle").trim();
     let active_run = active_line
         .strip_prefix("active:")
@@ -155,7 +265,11 @@ pub async fn detect_runs_dir(cfg: &Config, runner: &Runner) -> Result<String> {
     Ok(path)
 }
 
-pub async fn dispatch_task(cfg: &Config, runner: &Runner, task: &str) -> Result<(i32, String, String)> {
+pub async fn dispatch_task(
+    cfg: &Config,
+    runner: &Runner,
+    task: &str,
+) -> Result<(i32, String, String)> {
     if task.trim().is_empty() {
         return Err(CpError::validation("task text is empty"));
     }
@@ -185,7 +299,11 @@ pub async fn read_remote_file(
     Ok(stdout)
 }
 
-pub async fn list_remote_runs(cfg: &Config, runner: &Runner, runs_dir: &str) -> Result<Vec<String>> {
+pub async fn list_remote_runs(
+    cfg: &Config,
+    runner: &Runner,
+    runs_dir: &str,
+) -> Result<Vec<String>> {
     require_remote_runs_path(runs_dir)?;
     let remote = format!("ls -1 '{runs_dir}' 2>/dev/null || true");
     let (code, stdout, stderr) = run_ssh(cfg, runner, &remote, None).await?;
@@ -200,7 +318,11 @@ pub async fn list_remote_runs(cfg: &Config, runner: &Runner, runs_dir: &str) -> 
         .collect())
 }
 
-pub async fn newest_run_id(cfg: &Config, runner: &Runner, runs_dir: &str) -> Result<Option<String>> {
+pub async fn newest_run_id(
+    cfg: &Config,
+    runner: &Runner,
+    runs_dir: &str,
+) -> Result<Option<String>> {
     require_remote_runs_path(runs_dir)?;
     let remote = format!("ls -1t '{runs_dir}' 2>/dev/null | head -1");
     let (code, stdout, _) = run_ssh(cfg, runner, &remote, None).await?;
@@ -281,8 +403,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parses_ssh_g_hostname() {
+        let out = "user opr\nhostname 127.0.0.1\nport 2226\n";
+        assert_eq!(parse_ssh_g_hostname(out).as_deref(), Some("127.0.0.1"));
+    }
+
+    #[test]
+    fn resolves_ssh_config_alias_to_loopback() {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_path = dir.path().join("ssh_config");
+        std::fs::write(
+            &cfg_path,
+            "Host lab-runner\n  HostName 127.0.0.1\n  Port 2226\n  User opr\n",
+        )
+        .unwrap();
+        let cfg =
+            Config::load_from(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+                .unwrap();
+        let runner = Runner {
+            name: "hk-99-test".into(),
+            target: "lab-runner".into(),
+            port: 2226,
+            role: "red".into(),
+            notes: String::new(),
+        };
+        let host = resolved_hostname_with_config(&cfg, &runner, Some(&cfg_path));
+        assert_eq!(host, "127.0.0.1");
+        assert!(crate::validate::is_loopback_host(&host));
+    }
+
+    #[test]
     fn parses_probe_output() {
-        let st = parse_status_output("hk-99-test\nbot\n/mnt/engagement/runs\nactive:20251226T090000Z-hk-99-test-9\n");
+        let st = parse_status_output(
+            "hk-99-test\nbot\n/mnt/engagement/runs\nactive:20251226T090000Z-hk-99-test-9\n",
+        );
         assert!(st.reachable);
         assert_eq!(st.hostname.as_deref(), Some("hk-99-test"));
         assert_eq!(st.mode.as_deref(), Some("bot"));

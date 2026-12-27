@@ -53,7 +53,12 @@ async fn health_and_portal() {
     let app = router(test_state());
     let res = app
         .clone()
-        .oneshot(Request::builder().uri("/api/health").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
@@ -69,6 +74,9 @@ async fn health_and_portal() {
     let html = String::from_utf8_lossy(&bytes);
     assert!(html.contains("droid-foundry"));
     assert!(html.contains("FLEET CONTROL PLANE"));
+    assert!(html.contains("id=\"help-btn\""));
+    assert!(html.contains("id=\"help-dialog\""));
+    assert!(html.contains("data-help=\"roles\""));
 }
 
 #[tokio::test]
@@ -132,23 +140,61 @@ async fn qa_empty_state_is_ok() {
 }
 
 #[tokio::test]
+async fn runners_error_is_json_object_not_array() {
+    let mut cfg = Config::load_from(repo_root()).expect("config");
+    cfg.inventory_path = repo_root().join("orchestrator/does-not-exist.conf");
+    let app = router(AppState::with_llm(cfg, std::sync::Arc::new(MockLlm)));
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/runners")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    let v = body_json(res).await;
+    assert!(v
+        .get("error")
+        .and_then(Value::as_str)
+        .unwrap()
+        .contains("inventory"));
+    assert!(v.as_array().is_none());
+}
+
+#[tokio::test]
 async fn roles_catalog_endpoint() {
     let app = router(test_state());
     let res = app
-        .oneshot(Request::builder().uri("/api/roles").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/roles")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let v = body_json(res).await;
     assert_eq!(v["schema_version"], 1);
-    assert!(v["roles"].as_array().unwrap().iter().any(|r| r["id"] == "red"));
+    assert!(v["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["id"] == "red"));
 }
 
 #[tokio::test]
 async fn naming_prefixes_come_from_config() {
     let app = router(test_state());
     let res = app
-        .oneshot(Request::builder().uri("/api/naming").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/naming")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
@@ -188,10 +234,7 @@ async fn tasker_plan_uses_mock_llm() {
 #[tokio::test]
 async fn qa_review_and_promotion_gate() {
     let state = test_state();
-    let run = state
-        .config
-        .collect_dir
-        .join("e001/ig-11/run1");
+    let run = state.config.collect_dir.join("e001/ig-11/run1");
     std::fs::create_dir_all(&run).unwrap();
     std::fs::write(run.join("task.md"), "map app\n").unwrap();
     std::fs::write(run.join("report.md"), "# findings\n").unwrap();

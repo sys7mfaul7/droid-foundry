@@ -129,16 +129,28 @@ pub fn find_repo_root() -> PathBuf {
             return PathBuf::from(explicit);
         }
     }
-    let mut dir = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    loop {
-        if looks_like_repo(&dir) {
-            return dir;
-        }
-        if !dir.pop() {
-            break;
+    if let Some(root) = walk_for_repo(env::current_dir().unwrap_or_else(|_| PathBuf::from("."))) {
+        return root;
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            if let Some(root) = walk_for_repo(parent.to_path_buf()) {
+                return root;
+            }
         }
     }
     env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn walk_for_repo(mut dir: PathBuf) -> Option<PathBuf> {
+    loop {
+        if looks_like_repo(&dir) {
+            return Some(dir);
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
 }
 
 fn looks_like_repo(dir: &Path) -> bool {
@@ -161,5 +173,18 @@ pub fn require_existing_file(path: &Path, label: &str) -> Result<()> {
             "{label} not found: {}",
             path.display()
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_repo_from_crate_directory() {
+        let start = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let root = walk_for_repo(start).expect("repo root");
+        assert!(root.join("orchestrator/runners.example.conf").is_file());
+        assert!(root.join("config/roles.example.yaml").is_file());
     }
 }

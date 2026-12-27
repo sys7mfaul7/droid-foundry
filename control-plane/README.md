@@ -28,6 +28,10 @@ cp orchestrator/runners.example.conf orchestrator/runners.conf   # edit for the 
 ./control-plane/target/release/foundry-cp tui --api http://127.0.0.1:8787
 ```
 
+The portal **HELP** button (or `?`) opens a workflow guide and page-level help. In the TUI, `?` opens the same operator help. Both interfaces use a black high-contrast palette so inactive panes stay readable.
+
+If the TUI header reports a runners/roles load error, the daemon could not read inventory or config. Start `foundry-cp serve` from the repository root or set `FOUNDRY_ROOT`. Engagement stays `default` unless `FOUNDRY_ENGAGEMENT` is set.
+
 ## Environment
 
 | Variable | Purpose |
@@ -43,7 +47,7 @@ cp orchestrator/runners.example.conf orchestrator/runners.conf   # edit for the 
 | `FOUNDRY_LLM_BASE_URL` | OpenAI-compatible gateway (default `http://127.0.0.1:8080/v1`) |
 | `FOUNDRY_LLM_API_KEY` | Optional gateway API key |
 | `FOUNDRY_BIND` | Listen address (default `127.0.0.1:8787`) |
-| `FOUNDRY_ROOT` | Repository root if the process is not started from the tree |
+| `FOUNDRY_ROOT` | Repository root if the process is not started from the tree. The binary also walks up from its own path when the working directory is not the repo. |
 | `FOUNDRY_NAMING` | Naming config (default `config/naming.yaml`, else `config/naming.example.yaml`) |
 
 Tasker uses alias `tasker-reasoning` (fallback `local`). QA / reporting uses `qa-report` (fallback `local`).

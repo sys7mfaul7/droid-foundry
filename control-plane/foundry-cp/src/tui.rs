@@ -1,22 +1,21 @@
 use crate::error::{CpError, Result};
+use crate::theme::{product_title, Palette};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use crossterm::execute;
-use crossterm::terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen};
+use crossterm::style::{Color as CtColor, SetBackgroundColor, SetForegroundColor};
+use crossterm::terminal::{
+    disable_raw_mode, enable_raw_mode, Clear as TermClear, ClearType, EnterAlternateScreen,
+    LeaveAlternateScreen,
+};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, TableState, Wrap};
 use ratatui::Terminal;
 use serde_json::{json, Value};
 use std::io::{self, Stdout};
 use std::time::{Duration, Instant};
-
-const GREEN: Color = Color::Rgb(0, 230, 118);
-const AMBER: Color = Color::Rgb(255, 179, 0);
-const RED: Color = Color::Rgb(255, 82, 82);
-const GRAY: Color = Color::Rgb(90, 90, 90);
-const WHITE: Color = Color::Rgb(220, 220, 220);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -40,6 +39,10 @@ struct App {
     popup: Option<Popup>,
     engagement: String,
     last_refresh: Instant,
+    palette: Palette,
+    title: String,
+    help_open: bool,
+    load_error: Option<String>,
 }
 
 enum Popup {
@@ -54,7 +57,10 @@ impl App {
         table.select(Some(0));
         Self {
             api: api.trim_end_matches('/').to_string(),
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(20))
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             runners: Vec::new(),
             selected: 0,
             table,
@@ -66,6 +72,10 @@ impl App {
             popup: None,
             engagement: "default".into(),
             last_refresh: Instant::now() - Duration::from_secs(10),
+            palette: Palette::foundry_dark(),
+            title: product_title("droid"),
+            help_open: false,
+            load_error: None,
         }
     }
 
@@ -81,29 +91,52 @@ impl App {
     }
 
     async fn refresh(&mut self) {
-        match self.http.get(format!("{}/api/runners", self.api)).send().await {
-            Ok(resp) => match resp.json::<Vec<Value>>().await {
-                Ok(runners) => {
-                    self.runners = runners;
-                    if self.selected >= self.runners.len() && !self.runners.is_empty() {
-                        self.selected = self.runners.len() - 1;
-                    }
-                    self.table.select(Some(self.selected));
-                    self.status = format!("{} runners", self.runners.len());
-                }
-                Err(e) => self.status = format!("decode runners: {e}"),
-            },
-            Err(e) => self.status = format!("api unreachable: {e}"),
+        if let Ok(v) = get_json(&self.http, &format!("{}/api/naming", self.api)).await {
+            if let Some(theme) = v.get("theme").and_then(Value::as_str) {
+                self.palette = Palette::for_theme(theme);
+                self.title = product_title(theme);
+            }
         }
-        if let Ok(resp) = self.http.get(format!("{}/api/config", self.api)).send().await {
-            if let Ok(v) = resp.json::<Value>().await {
+        match get_json(&self.http, &format!("{}/api/config", self.api)).await {
+            Ok(v) => {
                 if let Some(e) = v.get("engagement").and_then(Value::as_str) {
                     self.engagement = e.to_string();
                 }
             }
+            Err(e) => {
+                self.status = format!("config: {e}");
+            }
         }
-        if let Ok(resp) = self.http.get(format!("{}/api/runs", self.api)).send().await {
-            if let Ok(jobs) = resp.json::<Vec<Value>>().await {
+        match get_json(&self.http, &format!("{}/api/runners", self.api)).await {
+            Ok(v) => match v.as_array() {
+                Some(runners) => {
+                    self.runners = runners.clone();
+                    if self.selected >= self.runners.len() && !self.runners.is_empty() {
+                        self.selected = self.runners.len() - 1;
+                    }
+                    if self.runners.is_empty() {
+                        self.table.select(None);
+                        self.status = "0 runners in inventory".into();
+                    } else {
+                        self.table.select(Some(self.selected));
+                        self.status = format!("{} runners", self.runners.len());
+                    }
+                    self.load_error = None;
+                }
+                None => {
+                    let msg = api_error_message(&v)
+                        .unwrap_or_else(|| "runners response was not a JSON array".into());
+                    self.status = format!("runners: {msg}");
+                    self.load_error = Some(msg);
+                }
+            },
+            Err(e) => {
+                self.status = format!("runners: {e}");
+                self.load_error = Some(e);
+            }
+        }
+        if let Ok(v) = get_json(&self.http, &format!("{}/api/runs", self.api)).await {
+            if let Some(jobs) = v.as_array() {
                 if let Some(job) = jobs.first() {
                     self.stream = format_events(job.get("events").and_then(Value::as_array));
                     self.report = job
@@ -111,31 +144,39 @@ impl App {
                         .and_then(Value::as_str)
                         .unwrap_or("")
                         .to_string();
+                } else if self.stream.is_empty() {
+                    self.stream = "No live jobs yet. Dispatch a scoped task with d.".into();
                 }
             }
         }
         if self.view == View::Roles {
-            if let Ok(resp) = self.http.get(format!("{}/api/roles", self.api)).send().await {
-                if let Ok(v) = resp.json::<Value>().await {
-                    self.roles = format_roles(&v);
+            match get_json(&self.http, &format!("{}/api/roles", self.api)).await {
+                Ok(v) => {
+                    let formatted = format_roles(&v);
+                    self.roles = if formatted.trim().is_empty() {
+                        "Role catalog is empty.".into()
+                    } else {
+                        formatted
+                    };
                 }
+                Err(e) => self.roles = format!("Could not load roles: {e}"),
             }
         }
         if self.view == View::Qa {
-            if let Ok(resp) = self
-                .http
-                .get(format!(
-                    "{}/api/qa/deliverable/{}",
-                    self.api, self.engagement
-                ))
-                .send()
-                .await
+            match get_json(
+                &self.http,
+                &format!("{}/api/qa/deliverable/{}", self.api, self.engagement),
+            )
+            .await
             {
-                if let Ok(v) = resp.json::<Value>().await {
+                Ok(v) => {
                     if let Some(r) = v.get("report").and_then(Value::as_str) {
                         self.report = r.to_string();
+                    } else if self.report.is_empty() {
+                        self.report = "No L3 deliverable yet.".into();
                     }
                 }
+                Err(e) => self.report = format!("Could not load QA deliverable: {e}"),
             }
         }
         self.last_refresh = Instant::now();
@@ -150,16 +191,57 @@ impl App {
             .await
             .map_err(|e| CpError::Other(e.to_string()))?;
         let status = resp.status();
-        let v: Value = resp.json().await.unwrap_or(json!({}));
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| CpError::Other(e.to_string()))?;
+        let v: Value = serde_json::from_str(&text).unwrap_or(json!({ "text": text }));
         if !status.is_success() {
             return Err(CpError::Other(
-                v.get("error")
-                    .and_then(Value::as_str)
-                    .unwrap_or("request failed")
-                    .to_string(),
+                api_error_message(&v).unwrap_or_else(|| format!("HTTP {status}")),
             ));
         }
         Ok(v)
+    }
+}
+
+async fn get_json(http: &reqwest::Client, url: &str) -> std::result::Result<Value, String> {
+    let resp = http
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("api unreachable: {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("could not read body: {e}"))?;
+    let value: Value = serde_json::from_str(&text).map_err(|e| {
+        format!(
+            "HTTP {status}: invalid JSON ({e}): {}",
+            truncate_body(&text)
+        )
+    })?;
+    if !status.is_success() {
+        return Err(api_error_message(&value)
+            .unwrap_or_else(|| format!("HTTP {status}: {}", truncate_body(&text))));
+    }
+    Ok(value)
+}
+
+fn api_error_message(v: &Value) -> Option<String> {
+    v.get("error")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| v.get("text").and_then(Value::as_str).map(str::to_string))
+}
+
+fn truncate_body(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.len() <= 160 {
+        trimmed.to_string()
+    } else {
+        format!("{}…", &trimmed[..160])
     }
 }
 
@@ -197,19 +279,38 @@ fn format_roles(v: &Value) -> String {
             }
         }
     }
+    if let Some(err) = api_error_message(v) {
+        lines.push(format!("error: {err}"));
+    }
     lines.join("\n")
 }
 
 pub async fn run(api: String) -> Result<()> {
     enable_raw_mode().map_err(|e| CpError::Other(e.to_string()))?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen).map_err(|e| CpError::Other(e.to_string()))?;
+    execute!(
+        stdout,
+        EnterAlternateScreen,
+        SetBackgroundColor(CtColor::Rgb { r: 0, g: 0, b: 0 }),
+        SetForegroundColor(CtColor::Rgb {
+            r: 232,
+            g: 232,
+            b: 232
+        }),
+        TermClear(ClearType::All)
+    )
+    .map_err(|e| CpError::Other(e.to_string()))?;
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend).map_err(|e| CpError::Other(e.to_string()))?;
     let mut app = App::new(api);
     let result = event_loop(&mut terminal, &mut app).await;
     disable_raw_mode().ok();
-    execute!(terminal.backend_mut(), LeaveAlternateScreen).ok();
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        crossterm::style::ResetColor
+    )
+    .ok();
     terminal.show_cursor().ok();
     result
 }
@@ -240,6 +341,14 @@ async fn event_loop(
 }
 
 async fn handle_key(app: &mut App, code: KeyCode) -> Result<bool> {
+    if app.help_open {
+        match code {
+            KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('q') => app.help_open = false,
+            _ => {}
+        }
+        return Ok(false);
+    }
+
     if let Some(popup) = app.popup.take() {
         match popup {
             Popup::Dispatch { mut task } => match code {
@@ -313,6 +422,7 @@ async fn handle_key(app: &mut App, code: KeyCode) -> Result<bool> {
 
     match code {
         KeyCode::Char('q') => return Ok(true),
+        KeyCode::Char('?') => app.help_open = true,
         KeyCode::Char('j') | KeyCode::Down => {
             if !app.runners.is_empty() {
                 app.selected = (app.selected + 1).min(app.runners.len() - 1);
@@ -333,7 +443,11 @@ async fn handle_key(app: &mut App, code: KeyCode) -> Result<bool> {
         }
         KeyCode::Char('m') => {
             if let Some(r) = app.selected_runner() {
-                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                let name = r
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 let mode = r
                     .pointer("/live/mode")
                     .and_then(Value::as_str)
@@ -359,7 +473,11 @@ async fn handle_key(app: &mut App, code: KeyCode) -> Result<bool> {
         }
         KeyCode::Char('s') => {
             if let Some(r) = app.selected_runner() {
-                let name = r.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                let name = r
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
                 let running = r.pointer("/vm/state").and_then(Value::as_str) == Some("running");
                 let path = if running {
                     format!("/api/runners/{name}/vm/stop")
@@ -423,6 +541,12 @@ async fn handle_key(app: &mut App, code: KeyCode) -> Result<bool> {
 
 fn draw(f: &mut ratatui::Frame, app: &mut App) {
     let area = f.area();
+    let p = app.palette;
+    f.render_widget(
+        Block::default().style(Style::default().bg(p.bg).fg(p.fg)),
+        area,
+    );
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -433,14 +557,26 @@ fn draw(f: &mut ratatui::Frame, app: &mut App) {
         ])
         .split(area);
 
+    let status_style = if app.load_error.is_some() {
+        Style::default().fg(p.red).bg(p.bg)
+    } else {
+        Style::default().fg(p.fg).bg(p.bg)
+    };
     let header = Paragraph::new(Line::from(vec![
-        Span::styled(" DROID-FOUNDRY CONTROL PLANE ", Style::default().fg(GREEN).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            format!(" {} ", app.title),
+            Style::default()
+                .fg(p.accent)
+                .bg(p.bg)
+                .add_modifier(Modifier::BOLD),
+        ),
         Span::styled(
             format!(" | Engagement: {} | {} ", app.engagement, app.status),
-            Style::default().fg(WHITE),
+            status_style,
         ),
     ]))
-    .block(pane("foundry-cp", true));
+    .style(Style::default().fg(p.fg).bg(p.bg))
+    .block(pane("foundry-cp", true, p));
     f.render_widget(header, chunks[0]);
 
     draw_fleet(f, app, chunks[1]);
@@ -457,26 +593,45 @@ fn draw(f: &mut ratatui::Frame, app: &mut App) {
         View::Roles => "ROLE CATALOG",
     };
     let left_body = match app.view {
-        View::Roles => app.roles.as_str(),
-        _ => app.stream.as_str(),
+        View::Roles => {
+            if app.roles.is_empty() {
+                "Press r to load the role catalog."
+            } else {
+                app.roles.as_str()
+            }
+        }
+        _ => {
+            if app.stream.is_empty() {
+                "No events yet."
+            } else {
+                app.stream.as_str()
+            }
+        }
     };
     f.render_widget(
         Paragraph::new(left_body)
             .wrap(Wrap { trim: false })
-            .style(Style::default().fg(WHITE).bg(Color::Black))
-            .block(pane(left_title, app.view != View::Fleet)),
+            .style(Style::default().fg(p.fg).bg(p.bg))
+            .block(pane(left_title, app.view != View::Fleet, p)),
         lower[0],
     );
+    let report_body = if app.report.is_empty() {
+        "No report yet."
+    } else {
+        app.report.as_str()
+    };
     f.render_widget(
-        Paragraph::new(app.report.as_str())
+        Paragraph::new(report_body)
             .wrap(Wrap { trim: false })
-            .style(Style::default().fg(WHITE).bg(Color::Black))
-            .block(pane("REPORT.MD", false)),
+            .style(Style::default().fg(p.fg).bg(p.bg))
+            .block(pane("REPORT.MD", false, p)),
         lower[1],
     );
 
-    let footer = Paragraph::new(" j/k select | m mode | d dispatch | s start/stop | c collect | r roles | t tasker | y qa | p promote | q quit ")
-        .style(Style::default().fg(GREEN).bg(Color::Black));
+    let footer = Paragraph::new(
+        " j/k select | m mode | d dispatch | s start/stop | c collect | r roles | t tasker | y qa | p promote | ? help | q quit ",
+    )
+    .style(Style::default().fg(p.accent).bg(p.bg));
     f.render_widget(footer, chunks[3]);
 
     if let Some(popup) = &app.popup {
@@ -490,39 +645,81 @@ fn draw(f: &mut ratatui::Frame, app: &mut App) {
         f.render_widget(
             Paragraph::new(body)
                 .wrap(Wrap { trim: false })
-                .block(pane(title, true)),
+                .style(Style::default().fg(p.fg).bg(p.bg))
+                .block(pane(title, true, p)),
+            popup_area,
+        );
+    }
+
+    if app.help_open {
+        let popup_area = centered(area, 80, 70);
+        f.render_widget(Clear, popup_area);
+        f.render_widget(
+            Paragraph::new(help_text())
+                .wrap(Wrap { trim: false })
+                .style(Style::default().fg(p.fg).bg(p.bg))
+                .block(pane("HELP  ·  Esc or ? to close", true, p)),
             popup_area,
         );
     }
 }
 
 fn draw_fleet(f: &mut ratatui::Frame, app: &mut App, area: Rect) {
-    let header = Row::new(["NAME", "ROLE", "MODE", "VM", "STATUS"]).style(Style::default().fg(GREEN));
-    let rows = app.runners.iter().map(|r| {
-        let name = r.get("name").and_then(Value::as_str).unwrap_or("-");
-        let role = r.get("role").and_then(Value::as_str).unwrap_or("-");
-        let mode = r.pointer("/live/mode").and_then(Value::as_str).unwrap_or("n/a");
-        let vm = r.pointer("/vm/state").and_then(Value::as_str).unwrap_or("-");
-        let reachable = r.pointer("/live/reachable").and_then(Value::as_bool).unwrap_or(false);
-        let status = if reachable { "active" } else { "inactive" };
-        let status_style = if reachable {
-            Style::default().fg(GREEN)
-        } else {
-            Style::default().fg(GRAY)
-        };
-        let mode_style = match mode {
-            "bot" => Style::default().fg(GREEN),
-            "assist" => Style::default().fg(AMBER),
-            _ => Style::default().fg(WHITE),
-        };
-        Row::new(vec![
-            Cell::from(name.to_string()).style(Style::default().fg(GREEN)),
-            Cell::from(format!("[{}]", role.to_uppercase())),
-            Cell::from(mode.to_string()).style(mode_style),
-            Cell::from(vm.to_string()),
-            Cell::from(status.to_string()).style(status_style),
-        ])
-    });
+    let p = app.palette;
+    let header = Row::new(["NAME", "ROLE", "MODE", "VM", "STATUS"])
+        .style(Style::default().fg(p.accent).bg(p.bg));
+    let rows: Vec<Row> = if app.runners.is_empty() {
+        let msg = app.load_error.clone().unwrap_or_else(|| {
+            "No runners loaded. Check inventory and API errors in the header.".into()
+        });
+        vec![Row::new(vec![
+            Cell::from(msg).style(Style::default().fg(p.amber).bg(p.bg)),
+            Cell::from(""),
+            Cell::from(""),
+            Cell::from(""),
+            Cell::from(""),
+        ])]
+    } else {
+        app.runners
+            .iter()
+            .map(|r| {
+                let name = r.get("name").and_then(Value::as_str).unwrap_or("-");
+                let role = r.get("role").and_then(Value::as_str).unwrap_or("-");
+                let mode = r
+                    .pointer("/live/mode")
+                    .and_then(Value::as_str)
+                    .unwrap_or("n/a");
+                let vm = r
+                    .pointer("/vm/state")
+                    .and_then(Value::as_str)
+                    .unwrap_or("-");
+                let reachable = r
+                    .pointer("/live/reachable")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let status = if reachable { "active" } else { "inactive" };
+                let status_style = if reachable {
+                    Style::default().fg(p.accent).bg(p.bg)
+                } else {
+                    Style::default().fg(p.muted).bg(p.bg)
+                };
+                let mode_style = match mode {
+                    "bot" => Style::default().fg(p.accent).bg(p.bg),
+                    "assist" => Style::default().fg(p.amber).bg(p.bg),
+                    _ => Style::default().fg(p.fg).bg(p.bg),
+                };
+                Row::new(vec![
+                    Cell::from(name.to_string()).style(Style::default().fg(p.accent).bg(p.bg)),
+                    Cell::from(format!("[{}]", role.to_uppercase()))
+                        .style(Style::default().fg(p.fg).bg(p.bg)),
+                    Cell::from(mode.to_string()).style(mode_style),
+                    Cell::from(vm.to_string()).style(Style::default().fg(p.fg).bg(p.bg)),
+                    Cell::from(status.to_string()).style(status_style),
+                ])
+                .style(Style::default().fg(p.fg).bg(p.bg))
+            })
+            .collect()
+    };
     let table = Table::new(
         rows,
         [
@@ -534,22 +731,60 @@ fn draw_fleet(f: &mut ratatui::Frame, app: &mut App, area: Rect) {
         ],
     )
     .header(header)
-    .block(pane("RUNNER FLEET", app.view == View::Fleet))
-    .row_highlight_style(Style::default().fg(Color::Black).bg(GREEN))
+    .style(Style::default().fg(p.fg).bg(p.bg))
+    .block(pane("RUNNER FLEET", app.view == View::Fleet, p))
+    .row_highlight_style(
+        Style::default()
+            .fg(p.highlight_fg)
+            .bg(p.accent)
+            .add_modifier(Modifier::BOLD),
+    )
     .highlight_symbol("▶ ");
     f.render_stateful_widget(table, area, &mut app.table);
 }
 
-fn pane(title: &str, active: bool) -> Block<'_> {
-    let color = if active { GREEN } else { GRAY };
+fn pane(title: &str, active: bool, p: Palette) -> Block<'_> {
+    let border = if active { p.accent } else { p.border_idle };
+    let title_color = if active { p.accent } else { p.accent_dim };
     Block::default()
         .title(Span::styled(
             format!(" {title} "),
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(title_color)
+                .bg(p.bg)
+                .add_modifier(Modifier::BOLD),
         ))
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(color))
-        .style(Style::default().bg(Color::Black).fg(WHITE))
+        .border_style(Style::default().fg(border).bg(p.bg))
+        .style(Style::default().bg(p.bg).fg(p.fg))
+}
+
+fn help_text() -> &'static str {
+    "\
+Operator workflow
+  1. Confirm engagement, inventory, and runner reachability.
+  2. Start local QEMU runners if needed, then set human / assist / bot mode.
+  3. Dispatch a scoped task, or plan with Tasker.
+  4. Watch parsed events and the live report.
+  5. Collect L2 artifacts, run QA, then promote an approved L3 deliverable.
+
+Keys
+  j/k or arrows   select runner
+  Tab / h / l     cycle Fleet, Tasker, QA, Roles
+  m               cycle selected runner mode
+  d               dispatch a scoped task
+  s               start or stop a local QEMU VM
+  c               collect runner artifacts
+  r               role catalog
+  t               Tasker objective
+  y               QA review
+  p               promote L3 after approval
+  ?               this help
+  q               quit
+
+Panes stay readable when unfocused. Focus is the brighter green border.
+If the header shows an API error, fix inventory/roles paths or FOUNDRY_ROOT
+and keep foundry-cp serve running."
 }
 
 fn centered(area: Rect, pct_x: u16, pct_y: u16) -> Rect {
@@ -571,7 +806,125 @@ fn centered(area: Rect, pct_x: u16, pct_y: u16) -> Rect {
         .split(v[1])[1]
 }
 
-#[allow(dead_code)]
-fn _colors() -> (Color, Color) {
-    (AMBER, RED)
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+
+    fn render(app: &mut App, w: u16, h: u16) -> Buffer {
+        let backend = TestBackend::new(w, h);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| draw(f, app)).unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    fn assert_black_canvas(buf: &Buffer) {
+        let area = buf.area;
+        let p = Palette::foundry_dark();
+        let mut checked = 0usize;
+        let mut black = 0usize;
+        for y in 0..area.height {
+            for x in 0..area.width {
+                let cell = &buf[(x, y)];
+                assert!(
+                    cell.bg == p.bg || cell.bg == p.accent,
+                    "cell ({x},{y}) bg {:?} symbol {:?}",
+                    cell.bg,
+                    cell.symbol()
+                );
+                if cell.bg == p.bg {
+                    black += 1;
+                    if !cell.symbol().trim().is_empty() {
+                        assert!(
+                            Palette::contrast_ratio(cell.fg, cell.bg) >= 3.0,
+                            "low contrast at ({x},{y}) fg {:?} symbol {:?}",
+                            cell.fg,
+                            cell.symbol()
+                        );
+                    }
+                } else {
+                    assert_eq!(cell.fg, p.highlight_fg);
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 0);
+        assert!(black * 2 > checked, "most of the canvas should stay black");
+    }
+
+    fn find_symbol(buf: &Buffer, needle: &str) -> Option<(u16, u16)> {
+        let area = buf.area;
+        for y in 0..area.height {
+            let mut row = String::new();
+            for x in 0..area.width {
+                row.push_str(buf[(x, y)].symbol());
+            }
+            if let Some(idx) = row.find(needle) {
+                let x = row[..idx].chars().count() as u16;
+                return Some((x, y));
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn renders_black_background_in_every_pane() {
+        let mut app = App::new("http://127.0.0.1:8787".into());
+        app.status = "2 runners".into();
+        app.runners = vec![json!({
+            "name": "hk-99-test",
+            "role": "red",
+            "live": {"mode": "bot", "reachable": false},
+            "vm": {"state": "stopped"}
+        })];
+        app.stream = "no events".into();
+        app.report = "report body".into();
+        let buf = render(&mut app, 120, 36);
+        assert_black_canvas(&buf);
+        let p = Palette::foundry_dark();
+        if let Some((x, y)) = find_symbol(&buf, "REPORT.MD") {
+            let cell = &buf[(x, y)];
+            assert_eq!(cell.bg, p.bg);
+            assert!(
+                Palette::contrast_ratio(cell.fg, cell.bg) >= 4.5,
+                "inactive title contrast too low: {:?}",
+                cell.fg
+            );
+        } else {
+            panic!("REPORT.MD title missing");
+        }
+        if let Some((x, y)) = find_symbol(&buf, "help") {
+            let cell = &buf[(x, y)];
+            assert_eq!(cell.bg, p.bg);
+            assert!(Palette::contrast_ratio(cell.fg, cell.bg) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn help_overlay_and_popup_keep_black_high_contrast() {
+        let mut app = App::new("http://127.0.0.1:8787".into());
+        app.help_open = true;
+        let buf = render(&mut app, 120, 36);
+        assert_black_canvas(&buf);
+        assert!(find_symbol(&buf, "Operator workflow").is_some());
+
+        app.help_open = false;
+        app.popup = Some(Popup::Dispatch {
+            task: "map in-scope hosts".into(),
+        });
+        let buf = render(&mut app, 120, 36);
+        assert_black_canvas(&buf);
+        assert!(find_symbol(&buf, "DISPATCH").is_some());
+    }
+
+    #[test]
+    fn decode_error_body_surfaces_api_message() {
+        let v = json!({"error":"cannot read inventory /missing: No such file or directory"});
+        assert_eq!(
+            api_error_message(&v).as_deref(),
+            Some("cannot read inventory /missing: No such file or directory")
+        );
+        assert!(v.as_array().is_none());
+    }
 }

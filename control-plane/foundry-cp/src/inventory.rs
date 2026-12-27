@@ -23,6 +23,13 @@ impl Runner {
     pub fn is_local_qemu(&self) -> bool {
         crate::validate::is_loopback_host(&self.target)
     }
+
+    pub fn is_local_qemu_with_config(&self, cfg: &crate::config::Config) -> bool {
+        if self.is_local_qemu() {
+            return true;
+        }
+        crate::validate::is_loopback_host(&crate::ssh::resolved_hostname(cfg, self))
+    }
 }
 
 pub fn parse_inventory(text: &str) -> Result<Vec<Runner>> {
