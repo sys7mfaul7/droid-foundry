@@ -17,6 +17,7 @@
       </div>
     </div>
     <div class="top-meta">
+      <button type="button" id="help-btn" class="ghost help-btn" aria-haspopup="dialog" aria-controls="help-dialog">HELP</button>
       <span id="health-pill" class="pill ok">SYS-OK</span>
       <span id="clock" class="clock">--:--:-- UTC</span>
     </div>
@@ -34,6 +35,11 @@
     </nav>
     <main>
       <section id="view-fleet" class="view active">
+        <div class="view-toolbar">
+          <h2>Fleet</h2>
+          <button type="button" class="ghost page-help" data-help="fleet" aria-haspopup="dialog">Page help</button>
+        </div>
+        <div id="fleet-error" class="banner hidden" role="status"></div>
         <div id="fleet-cards" class="fleet-grid"></div>
         <div class="workspace">
           <div class="pane">
@@ -56,6 +62,10 @@
       </section>
 
       <section id="view-dispatch" class="view">
+        <div class="view-toolbar">
+          <h2>Dispatch</h2>
+          <button type="button" class="ghost page-help" data-help="dispatch" aria-haspopup="dialog">Page help</button>
+        </div>
         <div class="pane">
           <div class="pane-head"><span>DISPATCH SCOPED TASK</span></div>
           <form id="dispatch-form" class="form">
@@ -70,6 +80,10 @@
       </section>
 
       <section id="view-runs" class="view">
+        <div class="view-toolbar">
+          <h2>Live Runs</h2>
+          <button type="button" class="ghost page-help" data-help="runs" aria-haspopup="dialog">Page help</button>
+        </div>
         <div class="workspace">
           <div class="pane">
             <div class="pane-head"><span>LIVE RUN MONITOR</span></div>
@@ -88,6 +102,11 @@
       </section>
 
       <section id="view-reports" class="view">
+        <div class="view-toolbar">
+          <h2>Reports</h2>
+          <button type="button" class="ghost page-help" data-help="reports" aria-haspopup="dialog">Page help</button>
+        </div>
+        <div id="reports-error" class="banner hidden" role="status"></div>
         <div class="workspace">
           <div class="pane">
             <div class="pane-head"><span>COLLECTED L2 ARTIFACTS</span></div>
@@ -109,6 +128,11 @@
       </section>
 
       <section id="view-roles" class="view">
+        <div class="view-toolbar">
+          <h2>Roles</h2>
+          <button type="button" class="ghost page-help" data-help="roles" aria-haspopup="dialog">Page help</button>
+        </div>
+        <div id="roles-error" class="banner hidden" role="status"></div>
         <div class="workspace">
           <div class="pane">
             <div class="pane-head"><span>ROLE CATALOG</span></div>
@@ -138,6 +162,10 @@
       </section>
 
       <section id="view-tasker" class="view">
+        <div class="view-toolbar">
+          <h2>Tasker</h2>
+          <button type="button" class="ghost page-help" data-help="tasker" aria-haspopup="dialog">Page help</button>
+        </div>
         <div class="pane">
           <div class="pane-head"><span>TASKER</span></div>
           <form id="tasker-form" class="form">
@@ -157,6 +185,10 @@
       </section>
 
       <section id="view-qa" class="view">
+        <div class="view-toolbar">
+          <h2>QA / Reports</h2>
+          <button type="button" class="ghost page-help" data-help="qa" aria-haspopup="dialog">Page help</button>
+        </div>
         <div class="workspace">
           <div class="pane">
             <div class="pane-head"><span>QA / REPORTING</span></div>
@@ -177,6 +209,20 @@
         </div>
       </section>
     </main>
+  </div>
+  <div id="help-dialog" class="help-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+    <div class="help-panel">
+      <div class="help-head">
+        <h2 id="help-title">Operator help</h2>
+        <button type="button" id="help-close" class="ghost">Close</button>
+      </div>
+      <div class="help-tabs" role="tablist">
+        <button type="button" class="help-tab active" data-help-tab="guide" role="tab" aria-selected="true">Guide</button>
+        <button type="button" class="help-tab" data-help-tab="page" role="tab" aria-selected="false">This page</button>
+      </div>
+      <div id="help-body" class="help-body"></div>
+      <p class="help-foot">Press <kbd>?</kbd> to open help, <kbd>Esc</kbd> to close. Shortcuts are ignored while typing in a field.</p>
+    </div>
   </div>
   <script src="/app.js"></script>
 </body>

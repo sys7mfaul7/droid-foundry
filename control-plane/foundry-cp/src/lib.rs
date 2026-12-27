@@ -13,6 +13,7 @@ pub mod roles;
 pub mod ssh;
 pub mod state;
 pub mod tasker;
+pub mod theme;
 pub mod tui;
 pub mod validate;
 
